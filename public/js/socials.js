@@ -1,0 +1,1 @@
+(function(){fetch('/api/config').then(function(r){return r.json()}).then(function(c){var s=(c&&c.socials)||{};document.querySelectorAll('[data-soc]').forEach(function(a){var u=s[a.getAttribute('data-soc')];if(u){a.href=u;a.hidden=false}})}).catch(function(){})})();
