@@ -2984,3 +2984,8 @@ tr:last-child td { border-bottom: 0; }
 .soc-link:hover{opacity:1}
 .soc-link svg{width:15px;height:15px;fill:currentColor}
 .soc-link[hidden]{display:none}
+
+header.topbar .nav-tools>a.soc-link{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;flex:0 0 auto;color:inherit;opacity:.75;transition:opacity .2s}
+header.topbar .nav-tools>a.soc-link:hover{opacity:1}
+header.topbar .nav-tools>a.soc-link svg{display:block;width:16px;height:16px;flex:0 0 auto;fill:currentColor}
+header.topbar .nav-tools>a.soc-link[hidden]{display:none}
