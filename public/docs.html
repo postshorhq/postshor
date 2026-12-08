@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Documentation · POSTSHOR</title>
+  <meta name="description" content="Technical documentation for POSTSHOR on Robinhood Chain (4663): Shor 1994 theorems, Standalone Merkle-WOTS+C Solidity contract, approval revocation calldata, NUMS Canary math, and HTTP API.">
+  <meta name="theme-color" content="#050608">
+  <link rel="icon" href="/brand/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+JP:wght@500;600;700&family=Noto+Serif+KR:wght@500;600;700&family=Noto+Serif+TC:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/postshor.css">
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skip_main">Skip to main content</a>
+
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand" href="/">
+        <img src="/brand/pshor-logo-20261205.png" alt="POSTSHOR" width="28" height="28">
+        <span>POSTSHOR</span>
+        <small>§1994</small>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/" data-i18n="nav_abstract">Abstract</a>
+        <a href="/#oracle" data-i18n="nav_oracle">AI Oracle</a>
+        <a href="/#paper" data-i18n="nav_paper">1994 Paper</a>
+        <a href="/#reductions" data-i18n="nav_reductions">Reductions</a>
+        <a href="/docs" aria-current="page" data-i18n="nav_docs">Docs</a>
+        <a href="/proof" data-i18n="nav_proof">Proof</a>
+        <a href="/contracts" data-i18n="nav_contracts">Contracts</a>
+      </nav>
+      <div class="nav-tools">
+        <div class="lang-sw" id="langSwitcher" role="group" aria-label="Language switcher"></div>
+        <a class="btn sm hide-mob" href="/contracts/PostShorAccount.sol">Solidity</a>
+        <button class="menu-toggle" id="menuBtn" type="button" aria-expanded="false" aria-controls="mobileDrawer">
+          <span data-i18n="btn_menu">Menu</span>
+        </button>
+      </div>
+    </div>
+    <nav class="mobile-drawer" id="mobileDrawer" aria-label="Mobile menu">
+      <a href="/" data-i18n="nav_abstract">Abstract</a>
+      <a href="/#paper" data-i18n="nav_paper">1994 Paper</a>
+      <a href="/docs" data-i18n="nav_docs">Docs</a>
+      <a href="/proof" data-i18n="nav_proof">Proof</a>
+      <a href="/contracts" data-i18n="nav_contracts">Contracts</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="sub-hero">
+      <div class="wrap">
+        <p class="eyebrow">TECHNICAL SPECIFICATION · ROBINHOOD CHAIN (CHAINID 4663)</p>
+        <h1>POSTSHOR Documentation</h1>
+        <p>Complete reference for Peter Shor's 1994 reductions, the 151-line Standalone Merkle-WOTS+C account, ERC-20 approval revocation calldata, Meridian Canary NUMS verification, and public HTTP endpoints.</p>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap docs-grid">
+        <nav class="docs-toc" id="docsToc" aria-label="Documentation sections">
+          <a href="#shor-1994" class="active">1. Shor 1994 &amp; Exposure</a>
+          <a href="#wots-account">2. Merkle-WOTS+C Account</a>
+          <a href="#migration-revoke">3. Migration &amp; Revoke(0)</a>
+          <a href="#meridian-canary">4. Meridian Canary NUMS</a>
+          <a href="#public-api">5. HTTP API &amp; Proofs</a>
+          <a href="#security-limits">6. Security &amp; Honest Limits</a>
+        </nav>
+
+        <div class="doc-body">
+          <section class="doc-sec" id="shor-1994">
+            <p class="eyebrow">SECTION 01 · CRYPTOGRAPHIC BASIS</p>
+            <h2>Shor's 1994 Algorithm &amp; secp256k1 Exposure</h2>
+            <p>In November 1994 at the 35th IEEE FOCS (expanded in SIAM J. Comput. 26(5):1484-1509, October 1997), Peter W. Shor showed that a quantum computer solves both integer factorization and discrete logarithms in O((log N)^3) quantum gates by reducing them to hidden period-finding via the Quantum Fourier Transform (QFT).</p>
+            <p>On EVM chains including Robinhood Chain (chainId 4663), an externally owned account (EOA) derives its 20-byte address from Keccak-256 of its 64-byte secp256k1 public key Q = d * G. Before the first outgoing transaction, Q remains hidden behind the hash. Once the address signs and broadcasts a single transaction, ecrecover permanently exposes Q on-chain.</p>
+            <div class="table-wrap" style="margin-top:16px">
+              <table>
+                <thead>
+                  <tr><th>Mechanism</th><th>Quantum Resource / Complexity</th><th>Reference</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>Discrete Log (Z_p*)</td><td class="mono">O((log p)^3) gates via 2D QFT</td><td>P. W. Shor, FOCS 1994 §4</td></tr>
+                  <tr><td>256-bit ECDLP (secp256k1)</td><td class="mono">~2,330 logical qubits</td><td>Roetteler et al., ASIACRYPT 2017</td></tr>
+                  <tr><td>Keccak-256 Preimage (WOTS+C)</td><td class="mono">O(2^128) Grover speedup only</td><td>No abelian group period</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="doc-sec" id="wots-account">
+            <p class="eyebrow">SECTION 02 · SMART CONTRACT</p>
+            <h2>Standalone Merkle-WOTS+C Account (151 Lines)</h2>
+            <p>PostShorAccount.sol is an ownerless Solidity 0.8.24 smart account with zero admin withdraw path, zero upgradeable proxy, and zero ERC-4337 bundler lock-in. Spending authority derives strictly from a 1,024-leaf Merkle tree (height h = 10) of Winternitz One-Time Signatures (w = 16, 67 Keccak-256 chains).</p>
+            <ul>
+              <li>On-chain sequential guard: storage slot <code>uint32 public nextLeafIndex</code> increments atomically on every valid execution, preventing accidental key reuse across browsers.</li>
+              <li>Root rotation hatch: <code>rotateRoot(bytes32 newRoot)</code> lets the holder advance to a fresh 1,024-key tree before leaf exhaustion.</li>
+              <li>EVM verification footprint: ~468 bytes / ~73,000 gas per WOTS+C verification compared to ~3,309 bytes / ~5,250,000 gas for ML-DSA-65 (FIPS 204).</li>
+            </ul>
+            <div class="doc-code-wrap">
+              <pre class="code-pane">// Core execution interface in contracts/PostShorAccount.sol
+function execute(
+    address target,
+    uint256 value,
+    bytes calldata data,
+    bytes32[67] calldata wotsSig,
+    bytes32[] calldata merkleProof
+) external returns (bytes memory result);</pre>
+              <button class="btn sm doc-copy-btn" type="button" data-copy-prev>Copy</button>
+            </div>
+            <p><a href="/contracts/PostShorAccount.sol">Inspect full PostShorAccount.sol source</a></p>
+          </section>
+
+          <section class="doc-sec" id="migration-revoke">
+            <p class="eyebrow">SECTION 03 · MIGRATION PATH</p>
+            <h2>Five Reductions &amp; ERC-20 Approval Revocation</h2>
+            <p>Moving token balances out of an exposed EOA is incomplete if unlimited ERC-20 allowances remain active on the old address. POSTSHOR enumerates tracked Robinhood Chain assets (ETH, NVDA, SPY, TSLA, WETH, USDG) and live allowances for Uniswap V3 SwapRouter02 (<code>0xcaf681a66d020601342297493863e78c959e5cb2</code>) and Pons Curve Factory (<code>0x7eD598BcEf8bd9Edd8C97A195C6d13f40801EC7e</code>).</p>
+            <div class="doc-code-wrap">
+              <pre class="code-pane"># Standard ERC-20 approve(spender, 0) selector and ABI encoding
+selector: 0x095ea7b3
+arg0:     32-byte left-padded spender address
+arg1:     0000000000000000000000000000000000000000000000000000000000000000</pre>
+              <button class="btn sm doc-copy-btn" type="button" data-copy-prev>Copy</button>
+            </div>
+            <p>After balances reach zero and tracked allowances are revoked, <code>/cert/&lt;old-address&gt;</code> re-queries Robinhood Chain on every load. The address stays <code>EXPOSURE RETIRED</code> while empty and immediately flips to <code>RE-EXPOSED</code> if funds or approvals return.</p>
+          </section>
+
+          <section class="doc-sec" id="meridian-canary">
+            <p class="eyebrow">SECTION 04 · TRUSTLESS NUMS EXHIBIT</p>
+            <h2>Meridian Canary v1 Verification</h2>
+            <p>Meridian Canary v1 (<code>0x9bd1aba9f1c719739da6a73e707d128ecb66510a</code>) is a Nothing-Up-My-Sleeve (NUMS) secp256k1 point derived deterministically from <code>SHA-256("POSTSHOR-CANARY-V1-ROBINHOOD-4663:0")</code>. No private key was ever generated; anyone can independently verify the curve equation <code>y^2 = x^3 + 7 (mod p)</code> with Node.js:</p>
+            <div class="doc-code-wrap">
+              <pre class="code-pane">node -e 'const c=require("crypto"),P=0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2Fn,E=(P+1n)/4n;const mp=(b,e,m)=>{let r=1n;b%=m;while(e>0n){if(e&1n)r=r*b%m;e>>=1n;b=b*b%m}return r};const x=BigInt("0x"+c.createHash("sha256").update("POSTSHOR-CANARY-V1-ROBINHOOD-4663:0").digest("hex")),rhs=(mp(x,3n,P)+7n)%P,y=mp(rhs,E,P);console.log({x:"0x"+x.toString(16).padStart(64,"0"),yEven:"0x"+((y&1n)?P-y:y).toString(16).padStart(64,"0"),onCurve:y*y%P===rhs})'</pre>
+              <button class="btn sm doc-copy-btn" type="button" data-copy-prev>Copy</button>
+            </div>
+          </section>
+
+          <section class="doc-sec" id="public-api">
+            <p class="eyebrow">SECTION 05 · PUBLIC READ LAYER</p>
+            <h2>HTTP API &amp; Proof Endpoints</h2>
+            <p>All chain reads run through a single server-side read proxy with chainId 4663 assertion and honest degraded reporting whenever upstream RPC is unreachable.</p>
+            <div class="doc-code-wrap">
+              <pre class="code-pane"># Read live server configuration (public fields only)
+curl -s http://127.0.0.1:3444/api/config
+
+# Dry-run exposure and approval census on any 0x address
+curl -s http://127.0.0.1:3444/api/scan/0x9bd1aba9f1c719739da6a73e707d128ecb66510a
+
+# Read machine-readable verification ledger
+curl -s http://127.0.0.1:3444/proof.json
+
+# Query Shor Oracle (grounded on site facts; refuses secret keys)
+curl -s -X POST http://127.0.0.1:3444/api/ai/ask \
+  -H "content-type: application/json" \
+  -d '{"prompt":"Compare WOTS+C vs ML-DSA-65 gas","lang":"en"}'</pre>
+              <button class="btn sm doc-copy-btn" type="button" data-copy-prev>Copy</button>
+            </div>
+          </section>
+
+          <section class="doc-sec" id="security-limits">
+            <p class="eyebrow">SECTION 06 · WEAKEST POINTS FIRST</p>
+            <h2>Security Model &amp; Honest Limits</h2>
+            <ul>
+              <li><strong>Audit status:</strong> PostShorAccount.sol has NOT undergone an independent third-party audit yet. Start only with small test balances until an external review is published.</li>
+              <li><strong>L2 gas payment:</strong> Paying Robinhood Chain transaction gas still relies on an ECDSA helper wallet holding pocket ETH to submit <code>execute()</code>, while spending authority over stored tokens belongs strictly to the Merkle-WOTS signature.</li>
+              <li><strong>Permanent public key history:</strong> Migrating does not erase historical secp256k1 signatures from past blocks; it retires risk by emptying assets and revoking every ERC-20 allowance on the old address.</li>
+              <li><strong>Zero secret material:</strong> Never paste a seed phrase or private key into any web form or Shor Oracle. All WOTS seed derivation in the lab executes strictly inside browser memory.</li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <span>POSTSHOR · Documentation · Robinhood Chain (4663)</span>
+      <div class="footer-links">
+        <a href="/">Home</a>
+        <a href="/proof">Proof</a>
+        <a href="/contracts">Contracts</a>
+        <a href="/contracts/PostShorAccount.sol">PostShorAccount.sol</a>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module">
+    import { mountLangSwitcher } from '/js/i18n.js';
+    mountLangSwitcher('#langSwitcher');
+
+    const toastEl = document.getElementById('toast');
+    let tt;
+    function toast(m) {
+      toastEl.textContent = m;
+      toastEl.classList.add('on');
+      clearTimeout(tt);
+      tt = setTimeout(() => toastEl.classList.remove('on'), 2000);
+    }
+
+    const menuBtn = document.getElementById('menuBtn');
+    const drawer = document.getElementById('mobileDrawer');
+    if (menuBtn && drawer) {
+      menuBtn.addEventListener('click', () => {
+        const on = drawer.classList.toggle('open');
+        menuBtn.setAttribute('aria-expanded', String(on));
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && drawer.classList.contains('open')) {
+          drawer.classList.remove('open');
+          menuBtn.setAttribute('aria-expanded', 'false');
+          menuBtn.focus();
+        }
+      });
+    }
+
+    // Active TOC highlight on scroll
+    const links = [...document.querySelectorAll('#docsToc a')];
+    const secs = [...document.querySelectorAll('.doc-sec')];
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        links.forEach((a) => a.classList.toggle('active', a.getAttribute('href') === '#' + e.target.id));
+      });
+    }, { rootMargin: '-25% 0px -65% 0px' });
+    secs.forEach((s) => io.observe(s));
+
+    // Copy buttons for every code pane
+    document.querySelectorAll('[data-copy-prev]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const pre = btn.previousElementSibling;
+        if (!pre) return;
+        try {
+          await navigator.clipboard.writeText(pre.textContent);
+          toast('Copied to clipboard');
+        } catch {
+          toast('Copy manually');
+        }
+      });
+    });
+  </script>
+</body>
+</html>

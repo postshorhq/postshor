@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Admin · POSTSHOR</title>
+  <link rel="icon" href="/brand/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/postshor.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to main content</a>
+  <header class="topbar">
+    <div class="topbar-in">
+      <span class="brand"><img src="/brand/pshor-logo-20261205.png" alt="" width="28" height="28"><span>POSTSHOR ADMIN</span></span>
+      <div class="nav-tools">
+        <span class="chip" id="modeBadge">MODE</span>
+        <a class="btn sm" href="/" target="_blank" rel="noopener">Open site</a>
+        <button class="btn sm" id="logoutBtn" type="button" hidden>Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="band" style="padding-top:112px">
+    <div class="wrap" style="max-width:720px">
+      <div class="limit-card" id="loginCard">
+        <p class="eyebrow">AUTHENTICATED CONFIG CONTROL</p>
+        <h1 style="font-family:var(--disp);font-size:34px;margin:0 0 14px">Sign in to POSTSHOR Admin</h1>
+        <form id="loginForm" class="hero-cmd-bar">
+          <label for="pwdIn" class="sr">Admin password</label>
+          <input class="input" id="pwdIn" type="password" placeholder="Admin password" required>
+          <button class="btn primary" type="submit">Log in</button>
+        </form>
+        <p class="mono-dim" id="loginMsg" style="margin:10px 0 0"></p>
+      </div>
+
+      <form class="limit-card" id="settingsForm" hidden>
+        <p class="eyebrow">SINGLE-SOURCE CONFIG (ZERO REBUILD ACTIVATION)</p>
+        <h2 style="font-family:var(--disp);font-size:28px;margin:0 0 18px">1. Token &amp; Contract</h2>
+        <label for="fTicker">Ticker (without $)</label>
+        <input class="input" id="fTicker" type="text" style="width:100%;margin-bottom:12px">
+        <label style="display:flex;align-items:center;gap:10px;margin-bottom:12px;cursor:pointer"><input id="fTickerVisible" type="checkbox" style="width:20px;height:20px"><span>Show ticker on site (off = REVEALED AT LAUNCH)</span></label>
+        <label for="fCa">Token CA (0x40 hex, or empty for pre-launch)</label>
+        <input class="input" id="fCa" type="text" placeholder="0x..." style="width:100%;margin-bottom:12px">
+        <label for="fFactory">PostShorAccount Factory (optional)</label>
+        <input class="input" id="fFactory" type="text" placeholder="0x..." style="width:100%;margin-bottom:22px">
+
+        <h2 style="font-family:var(--disp);font-size:28px;margin:0 0 14px">2. Socials</h2>
+        <label for="fX">X URL / Handle</label>
+        <input class="input" id="fX" type="text" placeholder="https://x.com/postshor" style="width:100%;margin-bottom:12px">
+        <label for="fTg">Telegram URL</label>
+        <input class="input" id="fTg" type="text" placeholder="https://t.me/..." style="width:100%;margin-bottom:12px">
+        <label for="fGh">GitHub URL</label>
+        <input class="input" id="fGh" type="text" placeholder="https://github.com/postshor-org" style="width:100%;margin-bottom:22px">
+
+        <h2 style="font-family:var(--disp);font-size:28px;margin:0 0 14px">3. Site Mode</h2>
+        <label for="fMode">Mode</label>
+        <select class="input" id="fMode" style="width:100%;margin-bottom:12px">
+          <option value="LIVE">LIVE</option>
+          <option value="MAINTENANCE">MAINTENANCE</option>
+          <option value="DEVELOPMENT">DEVELOPMENT</option>
+        </select>
+        <label for="fMsg">Maintenance / Status message</label>
+        <input class="input" id="fMsg" type="text" style="width:100%;margin-bottom:22px">
+
+        <h2 style="font-family:var(--disp);font-size:28px;margin:0 0 10px">4. Shor Oracle Status</h2>
+        <p class="mono-dim" id="aiStateHint" style="margin:0 0 18px">Configured exclusively via server-side environment (.env). Credentials never enter browser storage.</p>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <span class="mono-dim" id="saveStatus">Loaded live config.</span>
+          <button class="btn primary" type="submit">Save changes</button>
+        </div>
+      </form>
+    </div>
+  </main>
+
+  <script type="module">
+    const $ = (s) => document.querySelector(s);
+    function fillForm(c) {
+      $('#fTicker').value = c.ticker || '';
+      document.querySelector('#fTickerVisible').checked = Boolean(c.tickerVisible);
+      $('#fCa').value = c.ca || '';
+      $('#fFactory').value = c.contracts?.accountFactory || '';
+      $('#fX').value = c.socials?.x || '';
+      $('#fTg').value = c.socials?.telegram || '';
+      $('#fGh').value = c.socials?.github || '';
+      $('#fMode').value = c.siteMode || 'LIVE';
+      $('#fMsg').value = c.modeMessage || '';
+      $('#aiStateHint').textContent = c.ai?.connected
+        ? 'Shor Oracle: LIVE (configured via server-side .env).'
+        : 'Shor Oracle: NOT CONFIGURED (set server-side .env variables).';
+      $('#modeBadge').textContent = c.siteMode || 'LIVE';
+      $('#modeBadge').className = 'chip ' + (c.siteMode === 'LIVE' ? 'ok' : 'warn');
+    }
+
+    async function checkSession() {
+      const r = await fetch('/api/admin/session');
+      if (r.ok) {
+        const j = await r.json();
+        if (j.authenticated && j.config) {
+          fillForm(j.config);
+          $('#loginCard').hidden = true;
+          $('#settingsForm').hidden = false;
+          $('#logoutBtn').hidden = false;
+        }
+      }
+    }
+
+    $('#loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const r = await fetch('/api/admin/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ password: $('#pwdIn').value }),
+      });
+      const j = await r.json();
+      if (!r.ok) { $('#loginMsg').textContent = j.error || 'Login failed'; return; }
+      $('#pwdIn').value = '';
+      checkSession();
+    });
+
+    $('#logoutBtn').addEventListener('click', async () => {
+      await fetch('/api/admin/logout', { method: 'POST' });
+      location.reload();
+    });
+
+    $('#settingsForm').addEventListener('input', () => {
+      $('#saveStatus').textContent = 'Unsaved changes';
+    });
+
+    $('#settingsForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const r = await fetch('/api/admin/settings', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          ticker: $('#fTicker').value,
+          tickerVisible: $('#fTickerVisible').checked,
+          ca: $('#fCa').value,
+          accountFactory: $('#fFactory').value,
+          socials: { x: $('#fX').value, telegram: $('#fTg').value, github: $('#fGh').value },
+          siteMode: $('#fMode').value,
+          modeMessage: $('#fMsg').value,
+        }),
+      });
+      const j = await r.json();
+      if (!r.ok) { $('#saveStatus').textContent = j.error || 'Save failed'; return; }
+      fillForm(j.config);
+      $('#saveStatus').textContent = j.message || 'Saved. The public site shows it now.';
+    });
+
+    checkSession();
+  </script>
+</body>
+</html>

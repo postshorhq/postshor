@@ -1,0 +1,957 @@
+// Optical Observatory FX Engine for POSTSHOR:
+// WebAudio harmonic synthesizer (QSFX), liquid obsidian-platinum WebGL silk field (#qfield),
+// WebGL copperplate depth-relief shader (upgradeLivingPlate), hero motes, kinetic scroll drift,
+// Escape-closable calibration preloader, and back-to-top orbital progress ring.
+
+export const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+
+export const QSFX = {
+  on: false,
+  ctx: null,
+  master: null,
+  clickNoise: null,
+  lastTick: 0,
+  init() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    const c = (this.ctx = new AC());
+    const m = (this.master = c.createGain());
+    m.gain.value = 0;
+    m.connect(c.destination);
+
+    // Subtle observatory room air
+    const nb = c.createBuffer(1, c.sampleRate * 3, c.sampleRate);
+    const d = nb.getChannelData(0);
+    let b = 0;
+    for (let i = 0; i < d.length; i++) {
+      const w = Math.random() * 2 - 1;
+      b = (b + 0.02 * w) / 1.02;
+      d[i] = w * 0.28 + b * 2.0;
+    }
+    const air = c.createBufferSource();
+    air.buffer = nb;
+    air.loop = true;
+    const af = c.createBiquadFilter();
+    af.type = 'lowpass';
+    af.frequency.value = 260;
+    const ag = c.createGain();
+    ag.gain.value = 0.024;
+    air.connect(af).connect(ag).connect(m);
+    air.start();
+
+    // Short micro-impulse buffer for machined Leica-aperture click detent
+    const cb = c.createBuffer(1, Math.floor(c.sampleRate * 0.028), c.sampleRate);
+    const cd = cb.getChannelData(0);
+    for (let i = 0; i < cd.length; i++) {
+      const env = Math.pow(1 - i / cd.length, 3.2);
+      cd[i] = (Math.random() * 2 - 1) * env;
+    }
+    this.clickNoise = cb;
+
+    // Warm, whisper-quiet observatory harmonic bed
+    const dg = c.createGain();
+    dg.gain.value = 0.032;
+    dg.connect(m);
+    [[55, 0], [82.41, -2.5], [110, 2]].forEach(([f, dt], i) => {
+      const o = c.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = f;
+      o.detune.value = dt;
+      const g = c.createGain();
+      g.gain.value = i === 0 ? 0.65 : i === 1 ? 0.3 : 0.12;
+      o.connect(g).connect(dg);
+      o.start();
+    });
+    return true;
+  },
+  toggle() {
+    if (!this.ctx && !this.init()) return false;
+    this.on = !this.on;
+    const t = this.ctx.currentTime;
+    if (this.on) this.ctx.resume();
+    this.master.gain.cancelScheduledValues(t);
+    this.master.gain.setTargetAtTime(this.on ? 0.72 : 0, t, 0.32);
+    if (this.on) this.chime(587.33);
+    return this.on;
+  },
+  // Refined mechanical optical-aperture detent click (no synthetic beep)
+  tick() {
+    if (!this.on || !this.ctx || !this.clickNoise) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastTick < 45) return;
+    this.lastTick = nowMs;
+
+    const c = this.ctx;
+    const t = c.currentTime;
+
+    // Crisp band-passed transient (machined metal detent)
+    const ns = c.createBufferSource();
+    ns.buffer = this.clickNoise;
+    const bp = c.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2350, t);
+    bp.Q.setValueAtTime(2.8, t);
+    const ng = c.createGain();
+    ng.gain.setValueAtTime(0.055, t);
+    ng.gain.exponentialRampToValueAtTime(0.0006, t + 0.022);
+    ns.connect(bp).connect(ng).connect(this.master);
+    ns.start(t);
+
+    // Soft warm mechanical body resonance
+    const o = c.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(195, t);
+    o.frequency.exponentialRampToValueAtTime(132, t + 0.024);
+    const og = c.createGain();
+    og.gain.setValueAtTime(0.032, t);
+    og.gain.exponentialRampToValueAtTime(0.0005, t + 0.026);
+    o.connect(og).connect(this.master);
+    o.start(t);
+    o.stop(t + 0.03);
+  },
+  // Pure quartz tuning-fork harmonic bell (steady pitch, natural overtones, zero cheesy sweep)
+  chime(freq = 587.33, delaySec = 0) {
+    if (!this.on || !this.ctx) return;
+    const c = this.ctx;
+    const t = c.currentTime + delaySec;
+    const lp = c.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2600, t);
+    lp.connect(this.master);
+
+    const partials = [
+      [1, 0.046, 0.44],
+      [2, 0.015, 0.24],
+      [2.996, 0.006, 0.16],
+    ];
+    for (const [mult, amp, dur] of partials) {
+      const o = c.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(freq * mult, t);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(amp, t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0004, t + dur);
+      o.connect(g).connect(lp);
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    }
+  },
+  // Ceremonial staggered crystal fifth interval on language switch
+  langChime(index = 0) {
+    const intervals = [
+      [587.33, 880.0],
+      [659.25, 987.77],
+      [739.99, 1108.73],
+      [880.0, 1318.51],
+    ];
+    const [a, b] = intervals[index % intervals.length];
+    this.tick();
+    this.chime(a, 0.01);
+    this.chime(b, 0.075);
+  },
+};
+
+// Full-viewport obsidian-platinum liquid silk WebGL shader
+export function initQuantumField(canvas) {
+  if (!canvas || reduceMotion()) return { setMode() {}, setPaused() {} };
+  let gl = null;
+  try {
+    gl = canvas.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'low-power' });
+  } catch {}
+  if (!gl) return { setMode() {}, setPaused() {} };
+
+  const vs = 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
+  const fs = `precision mediump float;
+  uniform vec2 r;
+  uniform float t;
+  uniform vec2 m;
+  uniform float s;
+  uniform float ret;
+  float hs(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+    return mix(mix(hs(i),hs(i+vec2(1,0)),f.x),mix(hs(i+vec2(0,1)),hs(i+vec2(1,1)),f.x),f.y);}
+  float fb(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*n(p);p=p*2.02+vec2(1.4,7.3);a*=.5;}return v;}
+  float wave(vec2 p){
+    vec2 q=vec2(fb(p+vec2(0.,t*.045)),fb(p+vec2(4.1,1.9)-t*.038));
+    float d1=length(p-vec2(-.45,.15)+q*.35);
+    float d2=length(p-vec2(.45,-.12)-q*.35);
+    float dm=length(p-m);
+    float slits=sin(d1*14.-t*.95)+sin(d2*14.-t*.95);
+    float periodic=abs(slits)*.38+fb(p+1.8*q)*.70;
+    float aperiodic=fb(p*2.1+q*.85)*.72;
+    return mix(periodic,aperiodic,ret)+.18*exp(-dm*dm*2.8)*sin(dm*14.-t*2.1);
+  }
+  void main(){
+    vec2 uv=(gl_FragCoord.xy-.5*r)/r.y;
+    vec2 p=uv*1.32;
+    float e=.0045;
+    float f=wave(p),fx=wave(p+vec2(e,0.)),fy=wave(p+vec2(0.,e));
+    vec3 N=normalize(vec3((f-fx)/e*.075,(f-fy)/e*.075,1.));
+    float spec=pow(.5+.5*sin(N.x*6.4+N.y*4.2+t*.12),7.);
+    float rim=pow(1.-N.z,1.35);
+    float lum=(spec*.62+rim*1.45)*smoothstep(.26,.92,f);
+    vec3 base=vec3(.020,.023,.031);
+    vec3 brass=vec3(.83,.70,.46);
+    vec3 sage=vec3(.42,.79,.62);
+    vec3 tint=mix(brass,sage,ret);
+    vec3 col=base+mix(vec3(.86,.87,.90),tint,.24)*lum*.34*s;
+    col*=smoothstep(1.52,.18,length(uv*vec2(.72,1.)));
+    gl_FragColor=vec4(col,1.);
+  }`;
+
+  const compile = (type, src) => {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null;
+  };
+  const v = compile(gl.VERTEX_SHADER, vs);
+  const f = compile(gl.FRAGMENT_SHADER, fs);
+  if (!v || !f) return { setMode() {}, setPaused() {} };
+
+  const pr = gl.createProgram();
+  gl.attachShader(pr, v);
+  gl.attachShader(pr, f);
+  gl.linkProgram(pr);
+  gl.useProgram(pr);
+
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const al = gl.getAttribLocation(pr, 'a');
+  gl.enableVertexAttribArray(al);
+  gl.vertexAttribPointer(al, 2, gl.FLOAT, false, 0, 0);
+
+  const U = {
+    r: gl.getUniformLocation(pr, 'r'),
+    t: gl.getUniformLocation(pr, 't'),
+    m: gl.getUniformLocation(pr, 'm'),
+    s: gl.getUniformLocation(pr, 's'),
+    ret: gl.getUniformLocation(pr, 'ret'),
+  };
+
+  let W = 0, H = 0;
+  const scale = window.innerWidth < 700 ? 0.34 : 0.46;
+  const resize = () => {
+    W = Math.max(1, Math.round(window.innerWidth * scale));
+    H = Math.max(1, Math.round(window.innerHeight * scale));
+    canvas.width = W;
+    canvas.height = H;
+    gl.viewport(0, 0, W, H);
+  };
+  resize();
+  window.addEventListener('resize', resize);
+
+  let mx = 0, my = 0, tx = 0, ty = 0;
+  let str = 1, targetStr = 1;
+  let ret = 0, targetRet = 0;
+  let paused = false;
+  let rafId = 0;
+  const t0 = performance.now();
+
+  window.addEventListener('pointermove', (e) => {
+    tx = ((e.clientX - window.innerWidth / 2) / window.innerHeight) * 1.32;
+    ty = -((e.clientY - window.innerHeight / 2) / window.innerHeight) * 1.32;
+  }, { passive: true });
+
+  function render() {
+    rafId = 0;
+    if (paused || document.hidden) return;
+    const vh = window.innerHeight;
+    const y = window.scrollY;
+    targetStr = y < vh ? 1 - (y / vh) * 0.42 : 0.58;
+    str += (targetStr - str) * 0.05;
+    ret += (targetRet - ret) * 0.05;
+    mx += (tx - mx) * 0.06;
+    my += (ty - my) * 0.06;
+
+    gl.uniform2f(U.r, W, H);
+    gl.uniform1f(U.t, (performance.now() - t0) / 1000);
+    gl.uniform2f(U.m, mx, my);
+    gl.uniform1f(U.s, str);
+    gl.uniform1f(U.ret, ret);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    rafId = requestAnimationFrame(render);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !paused && !rafId) rafId = requestAnimationFrame(render);
+  });
+
+  canvas.classList.add('on');
+  rafId = requestAnimationFrame(render);
+
+  return {
+    setMode(m) { targetRet = m === 'retired' ? 1 : 0; },
+    setPaused(p) {
+      paused = !!p;
+      if (paused && rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+      else if (!paused && !rafId) rafId = requestAnimationFrame(render);
+    },
+  };
+}
+
+// Copperplate depth-relief WebGL shader with warm museum silver-platinum lighting
+export function upgradeLivingPlate(imgEl, focal = [0.5, 0.36]) {
+  if (!imgEl || reduceMotion()) return;
+  const boot = () => {
+    try {
+      const cv = document.createElement('canvas');
+      const gl = cv.getContext('webgl', { alpha: true, antialias: true, preserveDrawingBuffer: true, powerPreference: 'low-power' });
+      if (!gl) return;
+      const W = Math.min(imgEl.naturalWidth || 900, 960);
+      const H = Math.round((W * (imgEl.naturalHeight || 1200)) / (imgEl.naturalWidth || 900));
+      cv.width = W;
+      cv.height = H;
+      cv.className = (imgEl.className ? imgEl.className + ' ' : '') + 'living-plate-cv';
+      cv.setAttribute('role', 'img');
+      cv.setAttribute('aria-label', imgEl.alt || '');
+
+      const dc = document.createElement('canvas');
+      dc.width = 360;
+      dc.height = Math.round((360 * H) / W);
+      const dx = dc.getContext('2d');
+      dx.filter = 'blur(14px)';
+      dx.drawImage(imgEl, 0, 0, dc.width, dc.height);
+
+      const vs = 'attribute vec2 a;varying vec2 v;void main(){v=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0.,1.);}';
+      const fs = `precision mediump float;
+      varying vec2 v;
+      uniform sampler2D T,D;
+      uniform vec2 par,lp,foc;
+      uniform float t;
+      float dep(vec2 u){vec3 d=texture2D(D,u).rgb;return dot(d,vec3(.299,.587,.114));}
+      void main(){
+        float d0=dep(v);
+        vec2 u=v-par*d0*.016;
+        vec2 c=vec2(.5,.5);
+        u=c+(u-c)*(1.-sin(t*1.05)*d0*.008);
+        vec4 col=texture2D(T,clamp(u,0.002,0.998));
+        float lum=dot(col.rgb,vec3(.299,.587,.114));
+        vec3 mono=mix(vec3(lum),col.rgb,.22);
+        float e=.004;
+        float gx=dep(u+vec2(e,0.))-dep(u-vec2(e,0.));
+        float gy=dep(u+vec2(0.,e))-dep(u-vec2(0.,e));
+        vec3 n=normalize(vec3(-gx*6.4,-gy*6.4,1.));
+        vec3 L=normalize(vec3(lp-u,.68));
+        float diff=max(dot(n,L),0.);
+        float rim=pow(1.-n.z,1.5);
+        float ringDist=abs(length(v-foc)-(.16+.13*sin(t*.45)));
+        float ring=exp(-ringDist*ringDist*340.)*.22;
+        vec3 lit=mono*(.78+.44*diff)+vec3(.83,.71,.48)*(rim*.28+ring);
+        gl_FragColor=vec4(lit,col.a);
+      }`;
+
+      const mkSh = (ty, src) => {
+        const s = gl.createShader(ty);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('shader');
+        return s;
+      };
+      const pr = gl.createProgram();
+      gl.attachShader(pr, mkSh(gl.VERTEX_SHADER, vs));
+      gl.attachShader(pr, mkSh(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(pr);
+      gl.useProgram(pr);
+
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const al = gl.getAttribLocation(pr, 'a');
+      gl.enableVertexAttribArray(al);
+      gl.vertexAttribPointer(al, 2, gl.FLOAT, false, 0, 0);
+
+      const bindTex = (src, unit) => {
+        const tx = gl.createTexture();
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, tx);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      };
+      bindTex(imgEl, 0);
+      bindTex(dc, 1);
+
+      const U = (k) => gl.getUniformLocation(pr, k);
+      gl.uniform1i(U('T'), 0);
+      gl.uniform1i(U('D'), 1);
+      gl.uniform2f(U('foc'), focal[0], focal[1]);
+      const uPar = U('par'), uLp = U('lp'), uT = U('t');
+      gl.viewport(0, 0, W, H);
+
+      imgEl.replaceWith(cv);
+
+      let px = 0, py = 0, tx = 0, ty = 0, vis = false, raf = 0;
+      const t0 = performance.now();
+      cv.addEventListener('pointermove', (e) => {
+        const r = cv.getBoundingClientRect();
+        tx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+        ty = ((e.clientY - r.top) / r.height - 0.5) * 2;
+      }, { passive: true });
+      cv.addEventListener('pointerleave', () => { tx = 0; ty = 0; });
+
+      const drawOne = (tSec) => {
+        gl.uniform2f(uPar, px, py);
+        gl.uniform2f(uLp, 0.5 + px * 0.42 + Math.sin(tSec * 0.35) * 0.14, 0.42 + py * 0.32);
+        gl.uniform1f(uT, tSec);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      };
+      // Render initial visible frame immediately so full-page captures never see an empty canvas
+      drawOne(0.4);
+
+      const loop = () => {
+        raf = 0;
+        if (!vis || document.hidden) return;
+        px += (tx - px) * 0.08;
+        py += (ty - py) * 0.08;
+        drawOne((performance.now() - t0) / 1000);
+        raf = requestAnimationFrame(loop);
+      };
+
+      new IntersectionObserver(([e]) => {
+        vis = e.isIntersecting;
+        if (vis && !raf) raf = requestAnimationFrame(loop);
+        else if (!vis && raf) { cancelAnimationFrame(raf); raf = 0; }
+      }, { threshold: 0.05 }).observe(cv);
+    } catch {}
+  };
+  if (imgEl.complete && imgEl.naturalWidth > 0) boot();
+  else imgEl.addEventListener('load', boot, { once: true });
+}
+
+// Rising ambient dust motes in the hero viewport
+export function initPhotonMotes(canvas) {
+  if (!canvas || reduceMotion()) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const motes = Array.from({ length: 34 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    r: 0.7 + Math.random() * 1.3,
+    vy: 0.00018 + Math.random() * 0.00042,
+    vx: (Math.random() - 0.5) * 0.00014,
+    a: 0.14 + Math.random() * 0.32,
+    brass: Math.random() > 0.68,
+  }));
+
+  const resize = () => {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+    canvas.height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  };
+  resize();
+  new ResizeObserver(resize).observe(canvas);
+
+  let vis = true;
+  let raf = 0;
+  function tick() {
+    raf = 0;
+    if (!vis || document.hidden) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+    for (const m of motes) {
+      m.y -= m.vy;
+      m.x += m.vx;
+      if (m.y < -0.04) { m.y = 1.04; m.x = Math.random(); }
+      if (m.x < -0.04) m.x = 1.04;
+      if (m.x > 1.04) m.x = -0.04;
+      ctx.beginPath();
+      ctx.arc(m.x * w, m.y * h, m.r * (w > 900 ? 1.2 : 1), 0, Math.PI * 2);
+      ctx.fillStyle = m.brass ? `rgba(212,180,118,${m.a})` : `rgba(242,240,235,${m.a * 0.7})`;
+      ctx.fill();
+    }
+    raf = requestAnimationFrame(tick);
+  }
+  new IntersectionObserver(([e]) => {
+    vis = e.isIntersecting;
+    if (vis && !raf) raf = requestAnimationFrame(tick);
+  }, { threshold: 0.02 }).observe(canvas);
+  raf = requestAnimationFrame(tick);
+}
+
+// Full Scroll Choreography Engine:
+// Lenis smooth inertia, Hero parallax exit, velocity-skewed kinetic typography,
+// scroll-scrubbed Peter Shor & Quantum Frieze interludes (zero dead-air),
+// sticky 3D depth-stacking Solidity plates, spring glyphs, self-drawing SVG phase rules,
+// mathematical cipher-decode headings, 3D micro-tilt + spotlight, and rising monumental footer.
+export function initScrollAndTilt() {
+  const red = reduceMotion();
+  const finePtr = window.matchMedia('(pointer: fine)').matches;
+
+  // 1. Self-hosted Lenis smooth inertia wheel scroll (desktop fine-pointer only)
+  let lenis = null;
+  if (!red && finePtr && window.Lenis) {
+    try {
+      lenis = new window.Lenis({ lerp: 0.082, smoothWheel: true });
+      window.__lenis = lenis;
+      const lenisRaf = (time) => {
+        lenis.raf(time);
+        requestAnimationFrame(lenisRaf);
+      };
+      requestAnimationFrame(lenisRaf);
+    } catch {
+      lenis = null;
+    }
+  }
+
+  const prog = document.getElementById('scrollProg');
+  const topBtn = document.getElementById('toTopBtn');
+  const topRing = document.getElementById('topRing');
+  const wipe = document.getElementById('apertureWipe');
+  const wipeLbl = document.getElementById('apertureLabel');
+
+  // Hero parallax elements
+  const heroLeft = document.querySelector('.hero-grid > div:first-child');
+  const heroStage = document.querySelector('.obs-stage');
+  const heroMoon = document.querySelector('.hero-moon');
+
+  // Kinetic equation drift
+  const kinBand = document.getElementById('kinBand');
+  const kinRows = [...document.querySelectorAll('.kin-row')];
+
+  // Scroll-scrubbed Interlude A: Living Peter Shor Stage
+  const shorSec = document.getElementById('shorInterlude');
+  const shorFig = shorSec ? shorSec.querySelector('.shor-stage-figure') : null;
+  const shorGhost = shorSec ? shorSec.querySelector('.shor-ghost') : null;
+  const shorBig = shorSec ? shorSec.querySelector('.interlude-big') : null;
+  const shorCopy = shorSec ? shorSec.querySelector('.shor-stage-copy') : null;
+  const shorPaths = shorSec ? [...shorSec.querySelectorAll('.phase-stream path')] : [];
+  shorPaths.forEach((p) => {
+    const L = p.getTotalLength ? p.getTotalLength() : 1600;
+    p.style.strokeDasharray = `${L} ${L}`;
+    p.dataset.len = String(L);
+  });
+
+  // Ambient sparks inside Shor interlude
+  const shorFx = shorSec ? shorSec.querySelector('.interlude-fx') : null;
+  let shorCtx = null;
+  const shorSparks = [];
+  if (shorFx && !red) {
+    shorCtx = shorFx.getContext('2d');
+    const rs = () => {
+      const d = Math.min(1.5, window.devicePixelRatio || 1);
+      shorFx.width = Math.max(1, Math.round(shorFx.clientWidth * d));
+      shorFx.height = Math.max(1, Math.round(shorFx.clientHeight * d));
+      if (shorCtx) shorCtx.setTransform(d, 0, 0, d, 0, 0);
+    };
+    rs();
+    new ResizeObserver(rs).observe(shorFx);
+    for (let i = 0; i < 28; i++) {
+      shorSparks.push({ x: Math.random(), y: Math.random(), vy: 0.00045 + Math.random() * 0.0007, r: 0.9 + Math.random() * 1.4, a: 0.16 + Math.random() * 0.3 });
+    }
+  }
+
+  // Sticky 3D depth-stacking Solidity cards
+  const stackCards = [...document.querySelectorAll('.parts-list .part-plate')];
+
+  // Scroll-scrubbed Interlude B: Borderless Cinema Optical Blur -> Uncropped Sharp Centerpiece -> Blur Exit
+  const panoSec = document.getElementById('panoramaInterlude');
+  const panoFrame = document.getElementById('panoPlateFrame');
+  const panoAura = document.getElementById('panoAura');
+  const panoWatermark = document.getElementById('panoWatermark');
+  const panoCaption = document.getElementById('panoCaption');
+  const friezeTrack = document.getElementById('friezeTrack');
+  const friezeEcho = document.getElementById('friezeEcho');
+  const panoFill = document.getElementById('panoProgFill');
+  const panoStages = panoSec ? [...panoSec.querySelectorAll('.pano-stages span')] : [];
+  const panoHist = [];
+
+  // Atmospheric brass dust particles inside Plate IV (scroll-driven intensity)
+  const panoFx = document.getElementById('panoFxCanvas');
+  let panoCtx = null;
+  const panoDust = [];
+  if (panoFx && !red) {
+    panoCtx = panoFx.getContext('2d');
+    const rsP = () => {
+      const d = Math.min(1.5, window.devicePixelRatio || 1);
+      panoFx.width = Math.max(1, Math.round(panoFx.clientWidth * d));
+      panoFx.height = Math.max(1, Math.round(panoFx.clientHeight * d));
+      if (panoCtx) panoCtx.setTransform(d, 0, 0, d, 0, 0);
+    };
+    rsP();
+    new ResizeObserver(rsP).observe(panoFx);
+    for (let i = 0; i < (window.innerWidth < 700 ? 14 : 26); i++) {
+      panoDust.push({
+        x: Math.random(),
+        y: 0.14 + Math.random() * 0.72,
+        vx: 0.00035 + Math.random() * 0.00055,
+        r: 0.9 + Math.random() * 1.5,
+        a: 0.14 + Math.random() * 0.28,
+      });
+    }
+  }
+
+  // Subtle global mechanical optical detent on interactive clicks when sound is enabled
+  document.addEventListener('pointerdown', (e) => {
+    if (QSFX.on && e.target.closest('button:not(:disabled), a[href], summary, [role="tab"]')) {
+      QSFX.tick();
+    }
+  }, { passive: true });
+
+  let lastY = window.scrollY;
+  let vel = 0;
+  let shorP = 0;
+  let panoP = 0;
+
+  function scrollLoop() {
+    if (!document.hidden) {
+      const y = window.scrollY;
+      const vh = Math.max(1, window.innerHeight);
+      const docMax = Math.max(1, document.documentElement.scrollHeight - vh);
+      const ratio = clamp(y / docMax, 0, 1);
+
+      vel += ((y - lastY) - vel) * 0.18;
+      lastY = y;
+
+      if (prog) prog.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      if (topBtn) topBtn.classList.toggle('on', y > 520);
+      if (topRing) topRing.style.strokeDashoffset = String(Math.round(138 * (1 - ratio)));
+
+      if (!red) {
+        // Hero scroll parallax exit (gentle, always legible above fold)
+        if (y < vh * 1.25) {
+          const k = clamp(y / vh, 0, 1);
+          if (heroLeft) {
+            heroLeft.style.transform = `translate3d(0, ${(y * 0.14).toFixed(1)}px, 0)`;
+            heroLeft.style.opacity = String(Math.max(0.25, 1 - k * 0.72));
+          }
+          if (heroStage) {
+            heroStage.style.transform = `translate3d(0, ${(y * 0.08).toFixed(1)}px, 0) scale(${(1 - k * 0.06).toFixed(3)})`;
+          }
+          if (heroMoon) {
+            heroMoon.style.transform = `translate3d(0, ${(y * 0.28).toFixed(1)}px, 0)`;
+          }
+        }
+
+        // Velocity-skewed kinetic typography
+        if (kinBand && kinRows.length) {
+          const r = kinBand.getBoundingClientRect();
+          if (r.bottom > -80 && r.top < vh + 80) {
+            const p = (vh - r.top) / (vh + r.height);
+            const skew = Math.max(-6.5, Math.min(6.5, vel * 0.18));
+            kinRows.forEach((row) => {
+              const dir = Number(row.dataset.dir || 1);
+              row.style.transform = `translate3d(${((p - 0.5) * 26 * dir).toFixed(2)}vw, 0, 0) skewX(${(-skew).toFixed(2)}deg)`;
+            });
+          }
+        }
+
+        // Scroll-scrubbed Living Peter Shor Stage (desktop sticky)
+        if (shorSec && window.innerWidth > 1040) {
+          const r = shorSec.getBoundingClientRect();
+          if (r.bottom > 0 && r.top < vh) {
+            const denom = Math.max(1, r.height - vh);
+            const target = clamp(-r.top / denom, 0, 1);
+            shorP += (target - shorP) * 0.09;
+            const sc = 0.94 + shorP * 0.11;
+            const tx = -12 + shorP * 18;
+            if (shorFig) shorFig.style.transform = `translate3d(${tx.toFixed(1)}px, 0, 0) scale(${sc.toFixed(3)})`;
+            if (shorGhost) {
+              shorGhost.style.transform = `translate3d(${(-18 + shorP * 30).toFixed(1)}px, ${(6 - shorP * 10).toFixed(1)}px, 0) scale(${(sc * 1.03).toFixed(3)})`;
+              shorGhost.style.opacity = (0.14 + Math.sin(shorP * Math.PI) * 0.16).toFixed(3);
+            }
+            if (shorCopy) shorCopy.style.transform = `translate3d(0, ${(12 - shorP * 20).toFixed(1)}px, 0)`;
+            if (shorBig) shorBig.style.transform = `translate3d(${(8 - shorP * 16).toFixed(2)}vw, 0, 0) scale(${(0.96 + shorP * 0.14).toFixed(3)})`;
+            shorPaths.forEach((p, idx) => {
+              const L = Number(p.dataset.len || 1600);
+              const draw = clamp(0.22 + shorP * 0.95 - idx * 0.08, 0.15, 1);
+              p.style.strokeDashoffset = (L * (1 - draw)).toFixed(1);
+            });
+            if (shorCtx && shorFx) {
+              const w = shorFx.clientWidth;
+              const h = shorFx.clientHeight;
+              shorCtx.clearRect(0, 0, w, h);
+              const boost = 0.65 + Math.sin(shorP * Math.PI) * 0.85;
+              for (const sp of shorSparks) {
+                sp.y -= sp.vy * boost;
+                if (sp.y < -0.04) { sp.y = 1.04; sp.x = Math.random(); }
+                shorCtx.beginPath();
+                shorCtx.arc(sp.x * w, sp.y * h, sp.r, 0, Math.PI * 2);
+                shorCtx.fillStyle = `rgba(212,180,118,${(sp.a * boost * 0.7).toFixed(3)})`;
+                shorCtx.fill();
+              }
+            }
+          }
+        }
+
+        // Sticky 3D depth-stacking 6-Part Solidity cards (desktop only)
+        if (stackCards.length > 1 && window.innerWidth > 1040) {
+          stackCards.forEach((card, i) => {
+            const next = stackCards[i + 1];
+            if (!next) { card.style.transform = ''; card.style.filter = ''; return; }
+            const d = next.getBoundingClientRect().top - card.getBoundingClientRect().top;
+            const p = clamp(1 - (d - 16) / 260, 0, 1);
+            card.style.transform = `scale(${(1 - p * 0.055).toFixed(3)})`;
+            card.style.filter = `brightness(${(1 - p * 0.42).toFixed(3)})`;
+          });
+        } else if (stackCards.length) {
+          stackCards.forEach((c) => { c.style.transform = ''; c.style.filter = ''; });
+        }
+
+        // Scroll-scrubbed Plate IV: borderless shikigami-style optical blur-in from right -> uncropped sharp centerpiece -> blur-out to left
+        if (panoSec && friezeTrack && panoFrame) {
+          const r = panoSec.getBoundingClientRect();
+          if (r.bottom > -80 && r.top < vh + 80) {
+            const isDesk = window.innerWidth > 1040;
+            const denom = Math.max(1, r.height - vh);
+            const target = isDesk ? clamp(-r.top / denom, 0, 1) : clamp((vh - r.top) / (vh + r.height), 0, 1);
+            panoP += (target - panoP) * 0.08;
+            const sm = (a, b, x) => {
+              const t = clamp((x - a) / Math.max(0.0001, b - a), 0, 1);
+              return t * t * (3 - 2 * t);
+            };
+
+            // 1. Optical depth-of-field blur: enters blurred from right -> razor sharp during center focus pause -> softly blurs out left
+            const inBlur = clamp(1 - panoP / (isDesk ? 0.28 : 0.26), 0, 1) * (isDesk ? 16 : 9);
+            const outBlur = clamp((panoP - (isDesk ? 0.72 : 0.74)) / (isDesk ? 0.28 : 0.26), 0, 1) * (isDesk ? 16 : 9);
+            const blurPx = inBlur + outBlur;
+
+            // 2. S-curve right-to-left sweep with calm center focus pause (zero clipping, true RGBA floating sculptures)
+            const inOp = 0.24 + 0.76 * sm(0, 0.24, panoP);
+            const outOp = 1 - 0.76 * sm(0.76, 1.0, panoP);
+            const plateOp = inOp * outOp;
+
+            const driftIn = (1 - sm(0, 0.30, panoP)) * (isDesk ? 56 : 24);  // sweeps smoothly in from right (+56vw -> 0)
+            const driftMid = (0.5 - panoP) * (isDesk ? 4.4 : 1.8);           // calm center focus hold so all 4 sculptures read intact
+            const driftOut = sm(0.70, 1.0, panoP) * (isDesk ? -56 : -24);    // sweeps smoothly out to left (0 -> -56vw)
+            const txVw = driftIn + driftMid + driftOut;
+            const tyVh = (1 - sm(0, 0.30, panoP)) * 2.4 - sm(0.72, 1.0, panoP) * 2.4;
+            const sc = 0.88 + 0.12 * sm(0, 0.30, panoP) + 0.03 * sm(0.30, 0.70, panoP) + 0.09 * sm(0.70, 1.0, panoP);
+
+            panoFrame.style.filter = blurPx > 0.08 ? `blur(${blurPx.toFixed(2)}px)` : 'none';
+            panoFrame.style.opacity = plateOp.toFixed(3);
+            panoFrame.style.transform = `translate3d(${txVw.toFixed(2)}vw, ${tyVh.toFixed(2)}vh, 0) scale(${sc.toFixed(4)})`;
+
+            // 3. Trailing quantum superposition echo (trails cleanly behind the right-to-left sweep, merges when still)
+            if (friezeEcho) {
+              panoHist.unshift(txVw);
+              if (panoHist.length > 6) panoHist.length = 6;
+              const lagVw = panoHist[panoHist.length - 1] ?? txVw;
+              const delta = Math.abs(txVw - lagVw);
+              const echoOp = clamp(delta / 2.2, 0, 0.32) * plateOp;
+              friezeEcho.style.transform = `translate3d(${((lagVw - txVw) * 1.15).toFixed(2)}vw, 0, 0) scale(1.015)`;
+              friezeEcho.style.opacity = echoOp.toFixed(3);
+            }
+
+            // 4. Radial gallery aura, opposite-parallax watermark & staggered caption (fades in AFTER focus locks)
+            const peak = Math.sin(panoP * Math.PI);
+            if (panoAura) {
+              panoAura.style.opacity = (0.28 + peak * 0.72).toFixed(3);
+              panoAura.style.transform = `translate(-50%, -50%) scale(${(0.92 + peak * 0.14).toFixed(3)})`;
+            }
+            if (panoWatermark) {
+              panoWatermark.style.transform = `translate3d(${(-9 + panoP * 18).toFixed(2)}vw, 0, 0) scale(${(0.96 + panoP * 0.1).toFixed(3)})`;
+              panoWatermark.style.opacity = (0.30 + peak * 0.70).toFixed(3);
+            }
+            if (panoCaption) {
+              const capOp = sm(0.18, 0.32, panoP) * (1 - 0.80 * sm(0.74, 0.94, panoP));
+              panoCaption.style.opacity = capOp.toFixed(3);
+              panoCaption.style.transform = `translate3d(0, ${((1 - capOp) * 18).toFixed(1)}px, 0)`;
+            }
+
+            if (panoFill) panoFill.style.width = `${(panoP * 100).toFixed(1)}%`;
+            const activeIdx = Math.min(3, Math.floor(panoP * 4));
+            panoStages.forEach((s, j) => s.classList.toggle('lit', j <= activeIdx));
+
+            // 5. Subtle atmospheric brass dust drift when active in focus
+            if (panoCtx && panoFx && !document.body.classList.contains('motion-paused')) {
+              const w = panoFx.clientWidth;
+              const h = panoFx.clientHeight;
+              panoCtx.clearRect(0, 0, w, h);
+              if (peak > 0.05) {
+                for (const d of panoDust) {
+                  d.x -= d.vx * (0.4 + Math.min(2.5, Math.abs(vel) * 0.08));
+                  if (d.x < -0.04) { d.x = 1.04; d.y = 0.14 + Math.random() * 0.72; }
+                  panoCtx.beginPath();
+                  panoCtx.arc(d.x * w, d.y * h, d.r, 0, Math.PI * 2);
+                  panoCtx.fillStyle = `rgba(212,180,118,${(d.a * peak).toFixed(3)})`;
+                  panoCtx.fill();
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    requestAnimationFrame(scrollLoop);
+  }
+  requestAnimationFrame(scrollLoop);
+
+  if (topBtn) {
+    topBtn.addEventListener('click', () => {
+      QSFX.chime(587);
+      if (lenis) lenis.scrollTo(0, { duration: 1.35 });
+      else window.scrollTo({ top: 0, behavior: red ? 'auto' : 'smooth' });
+    });
+  }
+
+  // 2. Spring-scaled section glyphs, self-drawing SVG phase-wave underlines, and 1-shot mathematical cipher decode
+  const CIPHER_GLYPHS = '∑∂λπΩ⊕⊗Φ§';
+  document.querySelectorAll('.head-row, .sec-head').forEach((el) => {
+    const h2 = el.querySelector('h2');
+    if (h2 && !el.querySelector('.phase-wave-rule')) {
+      h2.insertAdjacentHTML(
+        'afterend',
+        '<svg class="phase-wave-rule" viewBox="0 0 260 14" aria-hidden="true"><path d="M2 8 C 44 2, 86 13, 130 7 S 216 2, 258 8"/></svg>'
+      );
+    }
+    if (el.classList.contains('head-row')) el.classList.add('will-pop');
+  });
+
+  const revealIo = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      const el = entry.target;
+      el.classList.add('in-view');
+      revealIo.unobserve(el);
+
+      // Subtle 1-shot mathematical cipher decode on H2 entry (respects reduced motion)
+      if (!red) {
+        const h2 = el.matches('h2') ? el : el.querySelector('h2');
+        if (h2 && !h2.dataset.decoded && h2.children.length === 0) {
+          h2.dataset.decoded = '1';
+          const fin = h2.textContent;
+          const start = performance.now();
+          const dur = 320;
+          const step = (now) => {
+            const p = clamp((now - start) / dur, 0, 1);
+            const cur = h2.dataset.i18n ? fin : fin;
+            const keep = Math.floor(p * cur.length);
+            let out = cur.slice(0, keep);
+            const end = Math.min(cur.length, keep + 5);
+            for (let i = keep; i < end; i++) {
+              out += /\s/.test(cur[i]) ? cur[i] : CIPHER_GLYPHS[(i + Math.floor(now / 30)) % CIPHER_GLYPHS.length];
+            }
+            if (p < 1) {
+              h2.textContent = out + cur.slice(end);
+              requestAnimationFrame(step);
+            } else {
+              h2.textContent = cur;
+            }
+          };
+          requestAnimationFrame(step);
+        }
+      }
+    });
+  }, { threshold: 0.25 });
+
+  document.querySelectorAll('.head-row, .sec-head').forEach((el) => revealIo.observe(el));
+  const footWrap = document.querySelector('.footer-monument-wrap');
+  if (footWrap) {
+    const footIo = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        footWrap.classList.add('in-view');
+        footIo.disconnect();
+      });
+    }, { threshold: 0.02 });
+    footIo.observe(footWrap);
+  }
+
+  // 3. Brief optical aperture curtain on internal nav hash jumps
+  document.querySelectorAll('a[href^="#"]').forEach((a) => {
+    a.addEventListener('click', (e) => {
+      const id = a.getAttribute('href');
+      if (!id || id === '#') return;
+      const target = document.querySelector(id);
+      if (!target) return;
+      if (red || !wipe) return;
+      e.preventDefault();
+      if (wipeLbl) wipeLbl.textContent = a.textContent.trim().toUpperCase();
+      wipe.classList.add('on');
+      QSFX.chime(440);
+      setTimeout(() => {
+        if (lenis) lenis.scrollTo(target, { offset: -72, immediate: true });
+        else target.scrollIntoView({ behavior: 'auto' });
+        setTimeout(() => wipe.classList.remove('on'), 120);
+      }, 210);
+    });
+  });
+
+  // 4. Museum track-light specular spotlight + 3D perspective micro-tilt + damped magnetic primary CTAs
+  if (!red && finePtr) {
+    document.querySelectorAll('.part-plate, .step-detail, .door-btn, .ai-chamber, .canary-panel, .limit-card, .vault-card, .est-box, .lab-panel').forEach((card) => {
+      card.classList.add('spec-light');
+      card.addEventListener('pointermove', (e) => {
+        const r = card.getBoundingClientRect();
+        const x = (e.clientX - r.left) / Math.max(1, r.width);
+        const y = (e.clientY - r.top) / Math.max(1, r.height);
+        const amp = r.width > 560 ? 1.4 : 2.8;
+        card.style.setProperty('--mx', `${(e.clientX - r.left).toFixed(1)}px`);
+        card.style.setProperty('--my', `${(e.clientY - r.top).toFixed(1)}px`);
+        card.style.setProperty('--ry', `${((x - 0.5) * amp).toFixed(2)}deg`);
+        card.style.setProperty('--rx', `${(-(y - 0.5) * amp).toFixed(2)}deg`);
+      }, { passive: true });
+      card.addEventListener('pointerleave', () => {
+        card.style.setProperty('--rx', '0deg');
+        card.style.setProperty('--ry', '0deg');
+      });
+    });
+
+    document.querySelectorAll('.btn.primary').forEach((btn) => {
+      btn.addEventListener('pointermove', (e) => {
+        const r = btn.getBoundingClientRect();
+        const dx = ((e.clientX - r.left) / r.width - 0.5) * 6;
+        const dy = ((e.clientY - r.top) / r.height - 0.5) * 4;
+        btn.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
+      }, { passive: true });
+      btn.addEventListener('pointerleave', () => {
+        btn.style.transform = '';
+      });
+    });
+
+    if (window.gsap) {
+      window.gsap.from('.hero-dateline, .hero h1, .hero-subline, .hero-console', {
+        y: 14,
+        opacity: 0.45,
+        duration: 0.65,
+        stagger: 0.08,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+      });
+    }
+  }
+}
+
+// Fast optical calibration preloader (skippable via click or Escape; skipped on repeat visits or reduced motion)
+export function runCalibrationIntro() {
+  const el = document.getElementById('calibIntro');
+  if (!el) return;
+  const counter = document.getElementById('calibCount');
+  let done = false;
+
+  const dismiss = () => {
+    if (done) return;
+    done = true;
+    el.classList.add('gone');
+    try { sessionStorage.setItem('postshor_calib_done', '1'); } catch {}
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (e) => { if (e.key === 'Escape') dismiss(); };
+
+  if (reduceMotion() || (() => { try { return sessionStorage.getItem('postshor_calib_done') === '1'; } catch { return false; } })()) {
+    dismiss();
+    return;
+  }
+
+  el.addEventListener('click', dismiss, { once: true });
+  document.addEventListener('keydown', onKey);
+
+  const start = performance.now();
+  const dur = 860;
+  function step(now) {
+    if (done) return;
+    const p = clamp((now - start) / dur, 0, 1);
+    const eased = 1 - Math.pow(1 - p, 3);
+    if (counter) counter.textContent = String(Math.round(eased * 1994)).padStart(4, '0');
+    if (p < 1) requestAnimationFrame(step);
+    else setTimeout(dismiss, 160);
+  }
+  requestAnimationFrame(step);
+}

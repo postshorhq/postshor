@@ -1,0 +1,23 @@
+{
+  "siteName": "POSTSHOR",
+  "ticker": "",
+  "tickerVisible": false,
+  "ca": "",
+  "siteMode": "MAINTENANCE",
+  "modeMessage": "",
+  "domain": "postshor.xyz",
+  "socials": {
+    "x": "",
+    "telegram": "",
+    "github": ""
+  },
+  "network": {
+    "name": "Robinhood Chain",
+    "chainId": 4663,
+    "rpc": "https://rpc.mainnet.chain.robinhood.com",
+    "explorer": "https://robinhoodchain.blockscout.com"
+  },
+  "contracts": {
+    "accountFactory": ""
+  }
+}

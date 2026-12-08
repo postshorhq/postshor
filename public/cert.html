@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Migration Certificate · POSTSHOR</title>
+  <meta name="description" content="Live-checked post-quantum Migration Certificate on Robinhood Chain (4663).">
+  <link rel="icon" href="/brand/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+JP:wght@500;600;700&family=Noto+Serif+KR:wght@500;600;700&family=Noto+Serif+TC:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/postshor.css">
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skip_main">Skip to main content</a>
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand" href="/"><img src="/brand/pshor-logo-20261205.png" alt="POSTSHOR" width="28" height="28"><span>POSTSHOR</span></a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/" data-i18n="nav_abstract">Abstract</a>
+        <a href="/#paper" data-i18n="nav_paper">1994 Paper</a>
+        <a href="/#reductions" data-i18n="nav_reductions">Migration</a>
+        <a href="/docs" data-i18n="nav_docs">Docs</a>
+        <a href="/proof" data-i18n="nav_proof">Proof</a>
+        <a href="/contracts" data-i18n="nav_contracts">Contracts</a>
+      </nav>
+      <div class="nav-tools">
+        <div class="lang-sw" id="langSwitcher" role="group" aria-label="Language switcher"></div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="sub-hero">
+      <div class="wrap">
+        <p class="eyebrow" data-i18n="cert_eyebrow">ANCHOR ARTIFACT · LIVE-CHECKED SCAN PROOF CERTIFICATE · ROBINHOOD CHAIN (4663)</p>
+        <h1 data-i18n="cert_h1">Exposure Retirement Certificate</h1>
+        <p data-i18n="cert_sub">This certificate queries Robinhood Chain live on every load. An address stays EXPOSURE RETIRED only while balances and tracked ERC-20 approvals remain zero.</p>
+      </div>
+    </section>
+
+    <section class="band band-parchment">
+      <div class="wrap">
+        <div class="monograph-sheet" id="certSheet">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px">
+            <span class="chip accent" id="certStatusChip">CHECKING ROBINHOOD CHAIN...</span>
+            <span style="display:inline-flex;gap:8px;flex-wrap:wrap">
+              <button class="btn sm" id="certRefreshBtn" type="button" data-i18n="cert_recheck">Re-check RPC</button>
+              <button class="btn sm" id="copyCertLinkBtn" type="button" data-i18n="cert_copy_url">Copy Cert Link</button>
+              <a class="btn sm" id="shareXBtn" href="#" target="_blank" rel="noopener" data-i18n="cert_share_x">Share on X</a>
+              <button class="btn sm primary" id="downloadCardBtn" type="button" data-i18n="cert_download">Download PNG Card</button>
+            </span>
+          </div>
+
+          <div class="spec-list" id="certSpecs">
+            <div class="spec-row"><span class="spec-k">Target Address</span><span class="spec-v" id="cAddr">...</span></div>
+            <div class="spec-row"><span class="spec-k">Read State</span><span class="spec-v" id="cState">Loading...</span></div>
+            <div class="spec-row"><span class="spec-k">Outgoing Tx / ECDSA PubKey</span><span class="spec-v" id="cTx">...</span></div>
+            <div class="spec-row"><span class="spec-k">Tracked Balances</span><span class="spec-v" id="cBal">...</span></div>
+            <div class="spec-row"><span class="spec-k">Tracked Live Approvals</span><span class="spec-v" id="cApp">...</span></div>
+            <div class="spec-row"><span class="spec-k">Checked At</span><span class="spec-v" id="cAt">...</span></div>
+          </div>
+
+          <div style="margin-top:20px">
+            <p class="eyebrow" style="margin-bottom:8px" data-i18n="cert_canvas_kicker">CLIENT-RENDERED SHARE CARD (CANVAS PNG)</p>
+            <canvas id="shareCanvas" width="1200" height="630" style="width:100%;max-width:760px;border:1px solid rgba(18,24,34,0.2);border-radius:4px;display:block"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <span>POSTSHOR · Live Migration Certificate · Robinhood Chain (4663)</span>
+      <div class="footer-links"><a href="/">Home</a><a href="/proof">Proof</a><a href="/contracts">Contracts</a></div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { mountLangSwitcher } from '/js/i18n.js';
+    mountLangSwitcher('#langSwitcher');
+
+    const pathAddr = location.pathname.replace(/^\/cert\/?/, '').replace(/\/$/, '');
+    const addr = /^0x[0-9a-fA-F]{40}$/.test(pathAddr) ? pathAddr.toLowerCase() : '0x9bd1aba9f1c719739da6a73e707d128ecb66510a';
+    document.getElementById('cAddr').textContent = addr;
+
+    let lastData = null;
+
+    function drawCard(data) {
+      const cv = document.getElementById('shareCanvas');
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#050608';
+      ctx.fillRect(0, 0, 1200, 630);
+
+      // Hairline calibration frame
+      ctx.strokeStyle = 'rgba(242, 240, 235, 0.22)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(28, 28, 1144, 574);
+
+      // Scientific brass / semantic status top rule
+      ctx.fillStyle = data.status === 'EXPOSURE_RETIRED' ? '#67c99f' : data.state === 'degraded' ? '#e09b63' : '#d4b476';
+      ctx.fillRect(28, 28, 1144, 6);
+
+      ctx.fillStyle = '#a9afb9';
+      ctx.font = '500 18px "IBM Plex Mono", monospace';
+      ctx.fillText('POSTSHOR · FOCS 1994 · ROBINHOOD CHAIN (4663) CERTIFICATE', 64, 92);
+
+      ctx.fillStyle = '#f2f0eb';
+      ctx.font = '600 50px "Cormorant Garamond", Georgia, serif';
+      const title = data.status === 'EXPOSURE_RETIRED'
+        ? 'Exposure Retired'
+        : data.status === 'UNEXPOSED_EOA'
+          ? 'Unexposed Address'
+          : data.state === 'degraded'
+            ? 'Verification Degraded (RPC Offline)'
+            : 'ECDSA Exposure Active';
+      ctx.fillText(title, 64, 168);
+
+      ctx.fillStyle = '#d4b476';
+      ctx.font = '500 22px "IBM Plex Mono", monospace';
+      ctx.fillText(addr, 64, 232);
+
+      ctx.strokeStyle = 'rgba(238, 241, 235, 0.14)';
+      ctx.beginPath(); ctx.moveTo(64, 270); ctx.lineTo(1136, 270); ctx.stroke();
+
+      const rows = [
+        ['NETWORK', 'Robinhood Chain (chainId 4663)'],
+        ['READ STATE', data.state === 'live' ? `LIVE · block #${data.blockNumber}` : `DEGRADED · ${data.reason || 'RPC unreachable'}`],
+        ['OUTGOING TX', data.state === 'live' ? `${data.txCount} (${data.pubkeyExposed ? 'secp256k1 Q revealed' : 'unrevealed'})` : 'unverified offline'],
+        ['TRACKED BALANCES', data.state === 'live' ? `${data.ethBalance} ETH · ${data.holdings.length} stock tokens` : 'unverified offline'],
+        ['LIVE APPROVALS', data.state === 'live' ? `${data.approvals.length} active tracked approvals` : 'unverified offline'],
+        ['CHECKED UTC', data.checkedAt || new Date().toISOString()],
+      ];
+      let y = 322;
+      for (const [k, v] of rows) {
+        ctx.fillStyle = '#9aa7b8';
+        ctx.font = '500 16px "IBM Plex Mono", monospace';
+        ctx.fillText(k, 64, y);
+        ctx.fillStyle = '#eef1eb';
+        ctx.font = '400 17px "IBM Plex Mono", monospace';
+        ctx.fillText(String(v).slice(0, 68), 320, y);
+        y += 42;
+      }
+
+      ctx.fillStyle = '#6c7b8e';
+      ctx.font = '400 15px "IBM Plex Mono", monospace';
+      ctx.fillText('Re-verify live: postshor.xyz/cert/' + addr.slice(0, 14) + '… · Zero owner withdraw · One site. One CA.', 64, 578);
+    }
+
+    async function loadCert() {
+      const r = await fetch('/api/scan/' + addr);
+      const d = await r.json();
+      lastData = d;
+      const chip = document.getElementById('certStatusChip');
+      if (d.state === 'degraded') {
+        chip.className = 'chip warn';
+        chip.textContent = 'DEGRADED · RPC UNREACHABLE';
+        document.getElementById('cState').textContent = d.reason;
+        document.getElementById('cTx').textContent = 'Unverified offline';
+        document.getElementById('cBal').textContent = 'Unverified offline';
+        document.getElementById('cApp').textContent = 'Unverified offline';
+      } else {
+        chip.className = d.status === 'EXPOSURE_RETIRED' || d.status === 'UNEXPOSED_EOA' ? 'chip ok' : 'chip warn';
+        chip.textContent = `LIVE · ${d.status.replace(/_/g, ' ')}`;
+        document.getElementById('cState').textContent = `LIVE · Robinhood Chain block #${d.blockNumber}`;
+        document.getElementById('cTx').textContent = `${d.txCount} tx · ${d.pubkeyExposed ? 'secp256k1 Q revealed' : 'not yet revealed'}`;
+        document.getElementById('cBal').textContent = `${d.ethBalance} ETH · ${d.holdings.length ? d.holdings.map(h => h.balance + ' ' + h.symbol).join(', ') : '0 tracked tokens'}`;
+        document.getElementById('cApp').textContent = d.approvals.length ? d.approvals.map(a => `${a.token} (${a.allowance})`).join(', ') : '0 active tracked approvals';
+      }
+      document.getElementById('cAt').textContent = d.checkedAt;
+      drawCard(d);
+    }
+
+    document.getElementById('certRefreshBtn').onclick = loadCert;
+    document.getElementById('copyCertLinkBtn').onclick = () => navigator.clipboard.writeText(location.href).catch(() => {});
+    document.getElementById('shareXBtn').href = 'https://x.com/intent/tweet?text=' + encodeURIComponent(`Checking post-quantum exposure on Robinhood Chain via POSTSHOR (${addr.slice(0,10)}…): `) + '&url=' + encodeURIComponent(location.href);
+    document.getElementById('downloadCardBtn').onclick = () => {
+      const a = document.createElement('a');
+      a.download = `postshor-cert-${addr.slice(0, 10)}.png`;
+      a.href = document.getElementById('shareCanvas').toDataURL('image/png');
+      a.click();
+    };
+    loadCert();
+  </script>
+</body>
+</html>

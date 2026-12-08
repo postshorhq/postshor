@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Proof · POSTSHOR</title>
+  <meta name="description" content="Every claim POSTSHOR makes, paired with live Robinhood Chain checks, Solidity source SHA-256, and terminal self-check commands.">
+  <link rel="icon" href="/brand/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+JP:wght@500;600;700&family=Noto+Serif+KR:wght@500;600;700&family=Noto+Serif+TC:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/postshor.css">
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skip_main">Skip to main content</a>
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand" href="/"><img src="/brand/pshor-logo-20261205.png" alt="POSTSHOR" width="28" height="28"><span>POSTSHOR</span></a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/" data-i18n="nav_abstract">Abstract</a>
+        <a href="/#paper" data-i18n="nav_paper">1994 Paper</a>
+        <a href="/#reductions" data-i18n="nav_reductions">Migration</a>
+        <a href="/docs" data-i18n="nav_docs">Docs</a>
+        <a href="/proof" aria-current="page" data-i18n="nav_proof">Proof</a>
+        <a href="/contracts" data-i18n="nav_contracts">Contracts</a>
+      </nav>
+      <div class="nav-tools">
+        <div class="lang-sw" id="langSwitcher" role="group" aria-label="Language switcher"></div>
+        <a class="btn sm" href="/proof.json">/proof.json</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="sub-hero">
+      <div class="wrap">
+        <p class="eyebrow" data-i18n="proof_eyebrow">PROOF CULTURE · ZERO TRUST ASSUMED · ROBINHOOD CHAIN (4663)</p>
+        <h1 data-i18n="proof_h1">Every claim, next to something anyone can check.</h1>
+        <p data-i18n="proof_sub">Built live from /proof.json on each load. Claims that are unlaunched or unreachable say so plainly, never blurred and never faked.</p>
+        <div class="kpi-strip" id="proofKpis">
+          <div class="kpi"><b id="kClaims">...</b><span data-i18n="proof_k1">claims live now</span></div>
+          <div class="kpi"><b id="kSol">...</b><span data-i18n="proof_k2">lines in PostShorAccount.sol</span></div>
+          <div class="kpi"><b id="kCanary">...</b><span data-i18n="proof_k3">Meridian Canary state</span></div>
+          <div class="kpi"><b id="kCerts">...</b><span data-i18n="proof_k4">recorded migration certs</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <p class="eyebrow" style="margin:0" id="proofMeta">Loading /proof.json...</p>
+          <button class="btn sm" id="refreshProofBtn" type="button" data-i18n="proof_refresh">Refresh live check</button>
+        </div>
+        <div class="claim-list" id="claimList"></div>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <p class="eyebrow" data-i18n="proof_term_eyebrow">CHECK IT WITHOUT TRUSTING THIS PAGE</p>
+        <h2 style="font-family:var(--disp);font-weight:600;margin:0 0 14px" data-i18n="proof_term_h2">Independent terminal verification</h2>
+        <pre class="code-pane" id="verifyCommands"># 1. Read the machine-readable proof bundle
+curl -s http://127.0.0.1:3444/proof.json
+
+# 2. Reproduce the trustless secp256k1 NUMS Canary point (proves zero private key exists)
+node -e 'const c=require("crypto"),P=0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2Fn,E=(P+1n)/4n;const mp=(b,e,m)=>{let r=1n;b%=m;while(e>0n){if(e&1n)r=r*b%m;e>>=1n;b=b*b%m}return r};const x=BigInt("0x"+c.createHash("sha256").update("POSTSHOR-CANARY-V1-ROBINHOOD-4663:0").digest("hex")),rhs=(mp(x,3n,P)+7n)%P,y=mp(rhs,E,P);console.log({x:"0x"+x.toString(16).padStart(64,"0"),yEven:"0x"+((y&1n)?P-y:y).toString(16).padStart(64,"0"),onCurve:y*y%P===rhs})'
+
+# 3. Inspect the exact Solidity source served by this node
+curl -s http://127.0.0.1:3444/contracts/PostShorAccount.sol | sha256sum</pre>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <span>POSTSHOR · Proof Ledger · Robinhood Chain (4663)</span>
+      <div class="footer-links"><a href="/">Home</a><a href="/contracts">Contracts</a><a href="/proof.json">proof.json</a></div>
+    </div>
+  </footer>
+
+  <script type="module">
+    import { mountLangSwitcher } from '/js/i18n.js';
+    mountLangSwitcher('#langSwitcher');
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+    async function loadProof() {
+      const r = await fetch('/proof.json');
+      const d = await r.json();
+      document.getElementById('kClaims').textContent = `${d.summary.liveClaims}/${d.summary.totalClaims}`;
+      document.getElementById('kSol').textContent = String(d.summary.contractLines);
+      document.getElementById('kCanary').textContent = d.summary.canaryStatus;
+      document.getElementById('kCerts').textContent = String(d.summary.certificatesRecorded);
+      document.getElementById('proofMeta').textContent = `CHECKED ${d.checkedAt} · ${d.tookMs} MS · CHAIN ${d.chainId} · SIGNER ${d.receiptSigner.id.slice(0,12)}…`;
+
+      const cls = (st) => st === 'LIVE' ? 'ok' : st === 'DEGRADED' ? 'warn' : '';
+      document.getElementById('claimList').innerHTML = d.claims.map((c) => `
+        <article class="claim-card">
+          <div class="claim-top">
+            <span class="chip ${cls(c.status)}">${esc(c.status)}</span>
+            <h3>${esc(c.title)}</h3>
+          </div>
+          <p>${esc(c.detail)}</p>
+          <p class="mono" style="font-size:12px;margin:8px 0 0"><a href="${esc(c.endpoint)}">${esc(c.endpoint)}</a></p>
+          <div class="mono-dim" style="margin-top:6px">Limit: ${esc(c.limit)}</div>
+        </article>
+      `).join('');
+    }
+
+    document.getElementById('refreshProofBtn').onclick = loadProof;
+    loadProof();
+  </script>
+</body>
+</html>

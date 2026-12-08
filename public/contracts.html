@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Contracts · POSTSHOR</title>
+  <meta name="description" content="Official POSTSHOR addresses on Robinhood Chain (4663). If an address is not on this page, it is not us.">
+  <link rel="icon" href="/brand/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+JP:wght@500;600;700&family=Noto+Serif+KR:wght@500;600;700&family=Noto+Serif+TC:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/postshor.css">
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skip_main">Skip to main content</a>
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand" href="/"><img src="/brand/pshor-logo-20261205.png" alt="POSTSHOR" width="28" height="28"><span>POSTSHOR</span></a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="/" data-i18n="nav_abstract">Abstract</a>
+        <a href="/#paper" data-i18n="nav_paper">1994 Paper</a>
+        <a href="/#reductions" data-i18n="nav_reductions">Migration</a>
+        <a href="/docs" data-i18n="nav_docs">Docs</a>
+        <a href="/proof" data-i18n="nav_proof">Proof</a>
+        <a href="/contracts" aria-current="page" data-i18n="nav_contracts">Contracts</a>
+      </nav>
+      <div class="nav-tools">
+        <div class="lang-sw" id="langSwitcher" role="group" aria-label="Language switcher"></div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="sub-hero">
+      <div class="wrap">
+        <p class="eyebrow" data-i18n="contracts_eyebrow">OFFICIAL ADDRESS REGISTRY · ROBINHOOD CHAIN (4663)</p>
+        <h1 data-i18n="contracts_h1">Contracts &amp; Registry</h1>
+        <p data-i18n="contracts_sub">If an address is not on this page, it is not us. One site. One CA. We never DM first. Every slot below reads live from server config.</p>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Role</th><th>Address</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody id="addrRows">
+              <tr><td colspan="4">Loading config…</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h2 style="font-family:var(--disp);font-weight:600;margin:40px 0 14px" data-i18n="contracts_changelog_h2">Public Parameter Changelog</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Date</th><th>Parameter</th><th>Change</th><th>Reason</th></tr>
+            </thead>
+            <tbody id="changelogRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-row">
+      <span>POSTSHOR · Official Contracts Registry · Robinhood Chain (4663)</span>
+      <div class="footer-links"><a href="/">Home</a><a href="/proof">Proof</a><a href="/contracts/PostShorAccount.sol">PostShorAccount.sol</a></div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script type="module">
+    import { mountLangSwitcher } from '/js/i18n.js';
+    mountLangSwitcher('#langSwitcher');
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    function toast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 2000); }
+
+    async function load() {
+      const cfg = await (await fetch('/api/config')).json();
+      const exp = cfg.network.explorer;
+      const rows = [
+        [`${(cfg.ticker && cfg.tickerVisible) ? '$' + cfg.ticker + ' Token' : 'Token'} CA`, cfg.ca, cfg.ca ? 'LIVE' : 'PRE-LAUNCH · CA AT LAUNCH'],
+        ['PostShorAccount Factory', cfg.contracts.accountFactory, cfg.contracts.accountFactory ? 'LIVE' : 'PLANNED (SOURCE PUBLISHED)'],
+        ['Meridian Canary (NUMS v1)', cfg.contracts.canaryNums, 'LIVE · TRUSTLESS NUMS'],
+        ['USDG (Robinhood Chain)', cfg.contracts.usdg, 'EXTERNAL · THIRD-PARTY'],
+        ['Uniswap V3 SwapRouter02', cfg.contracts.swapRouter, 'EXTERNAL · TRACKED SPENDER'],
+        ['Pons Curve Factory', cfg.contracts.ponsFactory, 'EXTERNAL · TRACKED SPENDER'],
+      ];
+      document.getElementById('addrRows').innerHTML = rows.map(([role, addr, st]) => `
+        <tr>
+          <td>${esc(role)}</td>
+          <td style="word-break:break-all">${addr ? esc(addr) : '<span style="color:var(--dim)">Published here at launch</span>'}</td>
+          <td><span class="chip ${addr && st.startsWith('LIVE') ? 'ok' : ''}">${esc(st)}</span></td>
+          <td>${addr ? `<button class="btn sm" type="button" data-copy="${esc(addr)}">Copy</button> <a class="btn sm" href="${esc(exp)}/address/${esc(addr)}" target="_blank" rel="noopener">Explorer</a>` : '<button class="btn sm" type="button" disabled>Copy</button>'}</td>
+        </tr>
+      `).join('');
+
+      document.querySelectorAll('[data-copy]').forEach((b) => {
+        b.onclick = async () => { await navigator.clipboard.writeText(b.dataset.copy).catch(() => {}); toast('Copied address'); };
+      });
+
+      document.getElementById('changelogRows').innerHTML = (cfg.changelog || []).map((c) => `
+        <tr><td>${esc(c.date)}</td><td>${esc(c.param)}</td><td>${esc(c.change)}</td><td>${esc(c.reason)}</td></tr>
+      `).join('');
+    }
+    load();
+  </script>
+</body>
+</html>
