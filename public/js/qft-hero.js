@@ -218,6 +218,8 @@ export function initQftLattice(canvas) {
   let t = 0;
   let ptrX = 0;
   let ptrY = 0;
+  let driftX = 0;
+  let driftY = 0;
   let shock = 0;
   let scrollTilt = 0;
 
@@ -240,13 +242,20 @@ export function initQftLattice(canvas) {
   resize();
   new ResizeObserver(resize).observe(canvas);
 
-  canvas.addEventListener('pointermove', (e) => {
-    if (reduced) return;
-    const r = canvas.getBoundingClientRect();
-    ptrX = ((e.clientX - r.left) / r.width - 0.5) * 2;
-    ptrY = ((e.clientY - r.top) / r.height - 0.5) * 2;
-  }, { passive: true });
-  canvas.addEventListener('pointerleave', () => { ptrX = 0; ptrY = 0; });
+  const pointerTarget = canvas.closest('#abstract') || canvas;
+  const finePtr = window.matchMedia('(pointer: fine)').matches;
+  if (finePtr) {
+    pointerTarget.addEventListener('pointermove', (e) => {
+      if (reduced || paused) return;
+      const r = pointerTarget.getBoundingClientRect();
+      ptrX = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2;
+      ptrY = ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2;
+    }, { passive: true });
+    pointerTarget.addEventListener('pointerleave', () => {
+      ptrX = 0;
+      ptrY = 0;
+    });
+  }
 
   function updateGeometry(timeSec) {
     blend += (targetBlend - blend) * (reduced ? 1 : 0.06);
@@ -268,24 +277,39 @@ export function initQftLattice(canvas) {
       shockMat.opacity = 0;
     }
 
+    driftX += (ptrX - driftX) * 0.065;
+    driftY += (ptrY - driftY) * 0.065;
+
     const speed = (1 - blend * 0.65) + shock * 0.9;
     outerRing.rotation.z = timeSec * 0.14 * speed;
+    outerRing.position.x = driftX * 0.16;
+    outerRing.position.y = -driftY * 0.12;
+
     brassRing.rotation.y = 0.46 + timeSec * 0.2 * speed;
     brassRing.rotation.x = -Math.PI * 0.31 + Math.sin(timeSec * 0.32) * 0.1;
+    brassRing.position.x = driftX * 0.24;
+    brassRing.position.y = -driftY * 0.18;
+
     innerRing.rotation.z = -timeSec * 0.17 * speed;
+    innerRing.position.x = driftX * 0.30;
+    innerRing.position.y = -driftY * 0.22;
+
     filamentA.rotation.y = timeSec * 0.28;
     filamentA.rotation.z = Math.sin(timeSec * 0.25) * 0.18;
     filamentA.material.color.setHex(isRet ? 0x67c99f : 0xd4b476);
     filamentB.rotation.y = -timeSec * 0.19;
     filamentB.rotation.x = Math.cos(timeSec * 0.22) * 0.22;
     ticks.rotation.y = timeSec * 0.045 * speed;
+    ticks.position.x = driftX * 0.10;
+    ticks.position.z = driftY * 0.08;
     starField.rotation.y = -timeSec * 0.05;
 
     const coreScale = 0.94 + blend * 0.24 + shock * 0.16;
     coreGroup.scale.setScalar(coreScale);
     coreGroup.rotation.y = timeSec * 0.38 + shock * 1.4;
     coreGroup.rotation.x = Math.sin(timeSec * 0.3) * 0.22;
-    coreGroup.position.y = 0.48 + Math.sin(timeSec * 1.05) * 0.1;
+    coreGroup.position.x = driftX * 0.14;
+    coreGroup.position.y = 0.48 + Math.sin(timeSec * 1.05) * 0.1 - driftY * 0.10;
 
     // 36 harmonic needles spike sharply at k * 36 / r in ECDSA mode, flatten to uniform hash floor in WOTS mode
     for (let i = 0; i < BAR_COUNT; i++) {

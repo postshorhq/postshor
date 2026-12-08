@@ -295,7 +295,9 @@ export function initQuantumField(canvas) {
 
 // Copperplate depth-relief WebGL shader with warm museum silver-platinum lighting
 export function upgradeLivingPlate(imgEl, focal = [0.5, 0.36]) {
-  if (!imgEl || reduceMotion()) return;
+  if (!imgEl || reduceMotion()) return { setPaused() {} };
+  let paused = false;
+  let resumeFn = null;
   const boot = () => {
     try {
       const cv = document.createElement('canvas');
@@ -406,37 +408,48 @@ export function upgradeLivingPlate(imgEl, focal = [0.5, 0.36]) {
 
       const loop = () => {
         raf = 0;
-        if (!vis || document.hidden) return;
+        if (!vis || paused || document.hidden || document.body.classList.contains('motion-paused')) return;
         px += (tx - px) * 0.08;
         py += (ty - py) * 0.08;
         drawOne((performance.now() - t0) / 1000);
         raf = requestAnimationFrame(loop);
       };
+      resumeFn = () => {
+        if (vis && !paused && !raf && !document.hidden) raf = requestAnimationFrame(loop);
+      };
 
       new IntersectionObserver(([e]) => {
         vis = e.isIntersecting;
-        if (vis && !raf) raf = requestAnimationFrame(loop);
+        if (vis && !paused && !raf) raf = requestAnimationFrame(loop);
         else if (!vis && raf) { cancelAnimationFrame(raf); raf = 0; }
       }, { threshold: 0.05 }).observe(cv);
     } catch {}
   };
   if (imgEl.complete && imgEl.naturalWidth > 0) boot();
   else imgEl.addEventListener('load', boot, { once: true });
+  return {
+    setPaused(p) {
+      paused = !!p;
+      if (!paused && resumeFn) resumeFn();
+    },
+  };
 }
 
-// Rising ambient dust motes in the hero viewport
+// Rising ambient gold dust motes in the hero light
 export function initPhotonMotes(canvas) {
-  if (!canvas || reduceMotion()) return;
+  if (!canvas || reduceMotion()) return { setPaused() {} };
   const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const motes = Array.from({ length: 34 }, () => ({
+  if (!ctx) return { setPaused() {} };
+  const count = window.innerWidth < 640 ? 18 : 42;
+  const motes = Array.from({ length: count }, (_, i) => ({
     x: Math.random(),
     y: Math.random(),
-    r: 0.7 + Math.random() * 1.3,
-    vy: 0.00018 + Math.random() * 0.00042,
+    r: 0.75 + Math.random() * 1.45,
+    vy: 0.00016 + Math.random() * 0.00038,
     vx: (Math.random() - 0.5) * 0.00014,
-    a: 0.14 + Math.random() * 0.32,
-    brass: Math.random() > 0.68,
+    a: 0.16 + Math.random() * 0.36,
+    phase: Math.random() * Math.PI * 2,
+    gold: i % 5 !== 0,
   }));
 
   const resize = () => {
@@ -447,32 +460,65 @@ export function initPhotonMotes(canvas) {
   resize();
   new ResizeObserver(resize).observe(canvas);
 
+  let ptrDriftX = 0;
+  const heroEl = canvas.closest('#abstract');
+  if (heroEl && window.matchMedia('(pointer: fine)').matches) {
+    heroEl.addEventListener('pointermove', (e) => {
+      const r = heroEl.getBoundingClientRect();
+      ptrDriftX = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 0.00016;
+    }, { passive: true });
+    heroEl.addEventListener('pointerleave', () => { ptrDriftX = 0; });
+  }
+
   let vis = true;
+  let paused = false;
   let raf = 0;
-  function tick() {
+  function tick(now = 0) {
     raf = 0;
-    if (!vis || document.hidden) return;
+    if (!vis || paused || document.hidden || document.body.classList.contains('motion-paused')) return;
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
+    const tSec = now / 1000;
     for (const m of motes) {
       m.y -= m.vy;
-      m.x += m.vx;
+      m.x += m.vx + ptrDriftX;
       if (m.y < -0.04) { m.y = 1.04; m.x = Math.random(); }
       if (m.x < -0.04) m.x = 1.04;
       if (m.x > 1.04) m.x = -0.04;
+      const shimmer = 0.72 + 0.28 * Math.sin(tSec * 1.4 + m.phase);
+      const alpha = m.a * shimmer;
+      const px = m.x * w;
+      const py = m.y * h;
+      const rad = m.r * (w > 900 ? 1.25 : 1);
+      if (m.gold && rad > 1.35) {
+        ctx.beginPath();
+        ctx.arc(px, py, rad * 2.7, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(212,180,118,${(alpha * 0.22).toFixed(3)})`;
+        ctx.fill();
+      }
       ctx.beginPath();
-      ctx.arc(m.x * w, m.y * h, m.r * (w > 900 ? 1.2 : 1), 0, Math.PI * 2);
-      ctx.fillStyle = m.brass ? `rgba(212,180,118,${m.a})` : `rgba(242,240,235,${m.a * 0.7})`;
+      ctx.arc(px, py, rad, 0, Math.PI * 2);
+      ctx.fillStyle = m.gold
+        ? `rgba(226,194,132,${alpha.toFixed(3)})`
+        : `rgba(244,234,210,${(alpha * 0.75).toFixed(3)})`;
       ctx.fill();
     }
     raf = requestAnimationFrame(tick);
   }
   new IntersectionObserver(([e]) => {
     vis = e.isIntersecting;
-    if (vis && !raf) raf = requestAnimationFrame(tick);
+    if (vis && !paused && !raf) raf = requestAnimationFrame(tick);
+    else if (!vis && raf) { cancelAnimationFrame(raf); raf = 0; }
   }, { threshold: 0.02 }).observe(canvas);
   raf = requestAnimationFrame(tick);
+  return {
+    setPaused(p) {
+      paused = !!p;
+      if (paused && raf) { cancelAnimationFrame(raf); raf = 0; }
+      else if (!paused && vis && !raf) raf = requestAnimationFrame(tick);
+    },
+  };
 }
 
 // Full Scroll Choreography Engine:
@@ -484,12 +530,17 @@ export function initScrollAndTilt() {
   const red = reduceMotion();
   const finePtr = window.matchMedia('(pointer: fine)').matches;
 
+  let globalPaused = false;
+
   // 1. Self-hosted Lenis smooth inertia wheel scroll (desktop fine-pointer only)
   let lenis = null;
   if (!red && finePtr && window.Lenis) {
     try {
       lenis = new window.Lenis({ lerp: 0.082, smoothWheel: true });
       window.__lenis = lenis;
+      if (window.ScrollTrigger) {
+        lenis.on('scroll', () => window.ScrollTrigger.update());
+      }
       const lenisRaf = (time) => {
         lenis.raf(time);
         requestAnimationFrame(lenisRaf);
@@ -613,7 +664,7 @@ export function initScrollAndTilt() {
       if (topBtn) topBtn.classList.toggle('on', y > 520);
       if (topRing) topRing.style.strokeDashoffset = String(Math.round(138 * (1 - ratio)));
 
-      if (!red) {
+      if (!red && !globalPaused) {
         // Hero scroll parallax exit (gentle, always legible above fold)
         if (y < vh * 1.25) {
           const k = clamp(y / vh, 0, 1);
@@ -907,6 +958,10 @@ export function initScrollAndTilt() {
     });
 
     if (window.gsap) {
+      if (window.ScrollTrigger) {
+        window.gsap.registerPlugin(window.ScrollTrigger);
+      }
+
       window.gsap.from('.hero-dateline, .hero h1, .hero-subline, .hero-console', {
         y: 14,
         opacity: 0.45,
@@ -915,8 +970,125 @@ export function initScrollAndTilt() {
         ease: 'power3.out',
         clearProps: 'transform,opacity',
       });
+
+      // Subtle brass instrument ring drift & halo parallax toward cursor on hero
+      const heroSec = document.getElementById('abstract');
+      const obsCircle = document.querySelector('.obs-circle');
+      const orbitSvg = document.querySelector('.orbit-svg');
+      const obsHalo = document.querySelector('.obs-halo');
+      if (heroSec && obsCircle && window.innerWidth > 1040) {
+        const qCircleX = window.gsap.quickTo(obsCircle, 'x', { duration: 0.55, ease: 'power3.out' });
+        const qCircleY = window.gsap.quickTo(obsCircle, 'y', { duration: 0.55, ease: 'power3.out' });
+        const qOrbitX = orbitSvg ? window.gsap.quickTo(orbitSvg, 'x', { duration: 0.65, ease: 'power3.out' }) : null;
+        const qOrbitY = orbitSvg ? window.gsap.quickTo(orbitSvg, 'y', { duration: 0.65, ease: 'power3.out' }) : null;
+        const qHaloX = obsHalo ? window.gsap.quickTo(obsHalo, 'x', { duration: 0.75, ease: 'power2.out' }) : null;
+        const qHaloY = obsHalo ? window.gsap.quickTo(obsHalo, 'y', { duration: 0.75, ease: 'power2.out' }) : null;
+
+        heroSec.addEventListener('pointermove', (e) => {
+          if (globalPaused || window.innerWidth <= 1040) return;
+          const r = heroSec.getBoundingClientRect();
+          const dx = (e.clientX - r.left) / Math.max(1, r.width) - 0.5;
+          const dy = (e.clientY - r.top) / Math.max(1, r.height) - 0.5;
+          qCircleX(dx * 12);
+          qCircleY(dy * 9);
+          if (qOrbitX && qOrbitY) { qOrbitX(dx * 18); qOrbitY(dy * 14); }
+          if (qHaloX && qHaloY) { qHaloX(-dx * 14); qHaloY(-dy * 10); }
+        }, { passive: true });
+        heroSec.addEventListener('pointerleave', () => {
+          qCircleX(0); qCircleY(0);
+          if (qOrbitX && qOrbitY) { qOrbitX(0); qOrbitY(0); }
+          if (qHaloX && qHaloY) { qHaloX(0); qHaloY(0); }
+        });
+      }
+
+      // GSAP ScrollTrigger section & plate reveals
+      if (window.ScrollTrigger) {
+        const revealTargets = [
+          '.monograph-sheet',
+          '.folio-left',
+          '.canary-art',
+          '.canary-panel',
+          '.ai-chamber',
+          '.est-box',
+          '.lab-panel',
+          '.limit-card',
+          '.migrate-sign-card',
+        ];
+        revealTargets.forEach((sel) => {
+          document.querySelectorAll(sel).forEach((el) => {
+            window.gsap.from(el, {
+              y: 18,
+              opacity: 0.08,
+              duration: 0.68,
+              ease: 'power3.out',
+              clearProps: 'transform,opacity',
+              scrollTrigger: {
+                trigger: el,
+                start: 'top 90%',
+                once: true,
+              },
+            });
+          });
+        });
+
+        const hiwPlates = document.querySelectorAll('#how-it-works .part-plate');
+        if (hiwPlates.length) {
+          window.gsap.from(hiwPlates, {
+            y: 16,
+            opacity: 0.12,
+            duration: 0.58,
+            stagger: 0.09,
+            ease: 'power3.out',
+            clearProps: 'transform,opacity',
+            scrollTrigger: {
+              trigger: '#how-it-works .parts-list',
+              start: 'top 88%',
+              once: true,
+            },
+          });
+        }
+
+        const roleCards = document.querySelectorAll('.role-card');
+        if (roleCards.length) {
+          window.gsap.from(roleCards, {
+            y: 16,
+            opacity: 0.1,
+            duration: 0.55,
+            stagger: 0.07,
+            ease: 'power3.out',
+            clearProps: 'transform,opacity',
+            scrollTrigger: {
+              trigger: '.role-cards-grid',
+              start: 'top 88%',
+              once: true,
+            },
+          });
+        }
+      }
     }
+  } else if (!red && window.gsap && window.ScrollTrigger) {
+    // Touch/mobile GSAP ScrollTrigger section reveals (lightweight opacity/y)
+    window.gsap.registerPlugin(window.ScrollTrigger);
+    document.querySelectorAll('.sec-head, .canary-panel, .ai-chamber, .lab-panel, .limit-card').forEach((el) => {
+      window.gsap.from(el, {
+        y: 12,
+        opacity: 0.15,
+        duration: 0.5,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: { trigger: el, start: 'top 92%', once: true },
+      });
+    });
   }
+
+  return {
+    setPaused(p) {
+      globalPaused = !!p;
+      if (window.gsap?.globalTimeline) {
+        window.gsap.globalTimeline.paused(globalPaused);
+      }
+    },
+  };
 }
 
 // Fast optical calibration preloader (skippable via click or Escape; skipped on repeat visits or reduced motion)

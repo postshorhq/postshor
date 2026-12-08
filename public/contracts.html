@@ -83,7 +83,7 @@
       const cfg = await (await fetch('/api/config')).json();
       const exp = cfg.network.explorer;
       const rows = [
-        [`${(cfg.ticker && cfg.tickerVisible) ? '$' + cfg.ticker + ' Token' : 'Token'} CA`, cfg.ca, cfg.ca ? 'LIVE' : 'PRE-LAUNCH · CA AT LAUNCH'],
+        [(cfg.ticker && cfg.tickerVisible) ? `$${cfg.ticker} Token CA` : 'Token CA', cfg.ca, cfg.ca ? 'LIVE' : 'PRE-LAUNCH · CA AT LAUNCH'],
         ['PostShorAccount Factory', cfg.contracts.accountFactory, cfg.contracts.accountFactory ? 'LIVE' : 'PLANNED (SOURCE PUBLISHED)'],
         ['Reference PostShorAccount (Demo Only)', cfg.contracts.referenceAccount, cfg.contracts.referenceAccount ? 'LIVE · REFERENCE DEMO' : 'PLANNED (SOURCE PUBLISHED)'],
         ['Meridian Canary (NUMS v1)', cfg.contracts.canaryNums, 'LIVE · TRUSTLESS NUMS'],

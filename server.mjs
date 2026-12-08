@@ -4,6 +4,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { deriveNumsCanary, keccak256 } from './lib/nums-canary.mjs';
+import { evaluateScanVerdict } from './public/js/verdict.js';
+import { renderScanCardPng } from './lib/scan-card.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -68,6 +70,7 @@ function publicConfig(cfg) {
   const aiEff = getEffectiveAiConfig();
   return {
     ...pub,
+    ticker: cfg.ca ? cfg.ticker : '',
     ai: {
       connected: Boolean(aiEff.endpoint && aiEff.apiKey && aiEff.model),
     },
@@ -524,13 +527,68 @@ async function readPonsTokenInfo(ca, cfg) {
   }
 }
 
+function findVerifiedCert(addr) {
+  const clean = String(addr || '').toLowerCase();
+  return loadCerts().find((c) => c.oldAddress === clean && c.verifiedOnChain) || null;
+}
+
+async function buildEnrichedScan(addr, cfg) {
+  const scanData = await scanAddressOnChain(addr, cfg);
+  const priorCert = findVerifiedCert(addr);
+  const v = evaluateScanVerdict(scanData, priorCert, { address: addr });
+  return {
+    scan: {
+      ...scanData,
+      verdict: v.verdict,
+      verdictCode: v.verdictCode,
+      score: v.score,
+      grade: v.grade,
+      scoreArithmetic: v.scoreArithmetic,
+      scoreCompact: v.scoreCompact,
+      scoreBreakdown: v.breakdown,
+      daysExposed: v.daysExposed,
+      daysExposedLabel: v.daysExposedLabel,
+      valueAtRiskSummary: v.valueAtRiskSummary,
+      maskedAddress: v.maskedAddress,
+      hasVerifiedCert: v.hasVerifiedCert,
+      certId: v.certId,
+      reexposedAfterMigration: v.reexposedAfterMigration,
+    },
+    evalRes: v,
+    priorCert,
+  };
+}
+
+const cardCache = new Map();
+function getCachedCardPng(scan, evalRes) {
+  const cacheKey = `${scan.address}:${scan.checkedAt}:${evalRes.verdictCode}:${evalRes.certId || ''}`;
+  const hit = cardCache.get(cacheKey);
+  if (hit && Date.now() - hit.ts < 60000) return hit.buf;
+  const buf = renderScanCardPng(scan, evalRes, { isCanary: scan.address === CANARY.address });
+  if (cardCache.size >= 64) {
+    const oldest = cardCache.keys().next().value;
+    if (oldest) cardCache.delete(oldest);
+  }
+  cardCache.set(cacheKey, { ts: Date.now(), buf });
+  return buf;
+}
+
+function getCanaryDebutDate(cfg) {
+  const entry = Array.isArray(cfg?.changelog)
+    ? cfg.changelog.find((c) => /canary/i.test(String(c?.param || '') + ' ' + String(c?.reason || '')))
+    : null;
+  const raw = String(entry?.date || '2026-12-05').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : '2026-12-05';
+}
+
 async function readCanaryLive(cfg) {
   const key = 'canary:v1';
   const hit = rpcCache.get(key);
   if (hit && Date.now() - hit.ts < 20000) return hit.data;
 
   const checkedAt = new Date().toISOString();
-  const launchedMs = Date.parse('2026-12-05T00:00:00Z');
+  const debutDate = getCanaryDebutDate(cfg);
+  const launchedMs = Date.parse(`${debutDate}T00:00:00Z`);
   const daysUntouched = Math.max(1, Math.floor((Date.now() - launchedMs) / 86400000) + 1);
 
   try {
@@ -545,6 +603,10 @@ async function readCanaryLive(cfg) {
     const blockNumber = parseInt(res[1]?.result || '0x0', 16);
     const balanceEth = fmtUnits(res[2]?.result, 18);
     const nonce = parseInt(res[3]?.result || '0x0', 16);
+    const hasChainAnchor = balanceEth !== '0' || nonce > 0;
+    const debutBasis = hasChainAnchor
+      ? `Documented public debut (${debutDate} UTC) with live Robinhood Chain (4663) state.`
+      : `Documented public debut in config.json changelog (${debutDate} UTC); no on-chain anchor transaction yet.`;
     const data = {
       state: 'live',
       checkedAt,
@@ -555,6 +617,8 @@ async function readCanaryLive(cfg) {
       outgoingTxCount: nonce,
       status: nonce === 0 ? 'UNTOUCHED' : 'BREACHED',
       daysUntouched,
+      debutDate,
+      debutBasis,
     };
     rpcCache.set(key, { ts: Date.now(), data });
     return data;
@@ -568,6 +632,8 @@ async function readCanaryLive(cfg) {
       outgoingTxCount: null,
       status: 'UNVERIFIED_OFFLINE',
       daysUntouched,
+      debutDate,
+      debutBasis: `Documented public debut in config.json changelog (${debutDate} UTC); no on-chain anchor transaction yet.`,
       reason: `Robinhood Chain RPC unreachable from this host (${err.cause?.code || err.message})`,
     };
   }
@@ -629,7 +695,9 @@ async function buildProofPayload(cfg) {
     {
       id: 'token-registry',
       status: cfg.ca ? 'LIVE' : 'PLANNED',
-      title: cfg.tickerVisible ? `$${cfg.ticker} token contract status (single-source admin config)` : 'Token contract status (single-source admin config)',
+      title: cfg.tickerVisible
+        ? `$${cfg.ticker} token contract status (single-source admin config)`
+        : 'Token contract status (single-source admin config)',
       detail: cfg.ca
         ? `Published CA ${cfg.ca} on Robinhood Chain (4663).`
         : 'PRE-LAUNCH · CA empty in config; publishes across every page with zero rebuild once entered in Admin.',
@@ -837,6 +905,10 @@ const server = http.createServer(async (req, res) => {
     const fp = path.join(__dirname, 'node_modules', 'gsap', 'dist', 'gsap.min.js');
     return serveFile(fp, res, { 'cache-control': 'public, max-age=86400' });
   }
+  if (p === '/vendor/ScrollTrigger.min.js') {
+    const fp = path.join(__dirname, 'node_modules', 'gsap', 'dist', 'ScrollTrigger.min.js');
+    return serveFile(fp, res, { 'cache-control': 'public, max-age=86400' });
+  }
   if (p === '/vendor/lenis.min.js') {
     const fp = path.join(__dirname, 'node_modules', 'lenis', 'dist', 'lenis.min.js');
     return serveFile(fp, res, { 'cache-control': 'public, max-age=86400' });
@@ -875,13 +947,6 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, await readPonsTokenInfo(ca, cfg));
   }
 
-  if (p === '/x-kit' || p === '/x-kit/') {
-    return serveFile(path.join(__dirname, '..', '04-x-kit', 'X-KIT-postshor.html'), res, { 'cache-control': 'no-store' });
-  }
-  if (p.startsWith('/x-kit/assets/')) {
-    const safe = path.basename(p);
-    return serveFile(path.join(__dirname, '..', '04-x-kit', 'assets', safe), res, { 'cache-control': 'no-cache' });
-  }
 
   if (p === '/api/canary' && req.method === 'GET') {
     return sendJson(res, 200, await readCanaryLive(cfg));
@@ -892,7 +957,25 @@ const server = http.createServer(async (req, res) => {
     if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) {
       return sendJson(res, 400, { error: 'Expected a 42-character EVM address (0x followed by 40 hex characters).' });
     }
-    return sendJson(res, 200, await scanAddressOnChain(addr, cfg));
+    const { scan } = await buildEnrichedScan(addr.toLowerCase(), cfg);
+    return sendJson(res, 200, scan);
+  }
+
+  const cardMatch = p.match(/^\/api\/card\/(0x[0-9a-fA-F]{40})(?:\.png)?$/);
+  if (cardMatch && req.method === 'GET') {
+    const addr = cardMatch[1].toLowerCase();
+    const { scan, evalRes } = await buildEnrichedScan(addr, cfg);
+    const pngBuf = getCachedCardPng(scan, evalRes);
+    const headers = {
+      'content-type': 'image/png',
+      'cache-control': 'public, max-age=20',
+      'content-length': String(pngBuf.length),
+    };
+    if (u.searchParams.get('download') === '1') {
+      headers['content-disposition'] = `attachment; filename="postshor-scan-${addr.slice(0, 10)}.png"`;
+    }
+    res.writeHead(200, headers);
+    return res.end(pngBuf);
   }
 
   if (p === '/api/certificates' && req.method === 'GET') {
@@ -1013,12 +1096,58 @@ const server = http.createServer(async (req, res) => {
   if (p === '/proof') return serveFile(path.join(__dirname, 'public', 'proof.html'), res);
   if (p === '/contracts') return serveFile(path.join(__dirname, 'public', 'contracts.html'), res);
   if (p === '/cert' || /^\/cert\/0x[0-9a-fA-F]{40}\/?$/.test(p)) {
-    return serveFile(path.join(__dirname, 'public', 'cert.html'), res);
+    const rawAddr = p.replace(/^\/cert\/?/, '').replace(/\/$/, '').toLowerCase();
+    const addr = /^0x[0-9a-f]{40}$/.test(rawAddr) ? rawAddr : CANARY.address;
+    const { scan, evalRes } = await buildEnrichedScan(addr, cfg);
+    const baseUrl = `https://${cfg.domain || 'postshor.xyz'}`;
+    const canonicalUrl = `${baseUrl}/cert/${addr}`;
+    const ogImageUrl = `${baseUrl}/api/card/${addr}.png`;
+    const escAttr = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+
+    const ogTitle = evalRes.isLive
+      ? `POSTSHOR · ${evalRes.maskedAddress} · ${evalRes.verdict} (Grade ${evalRes.grade}, ${evalRes.score}/100)`
+      : `POSTSHOR · ${evalRes.maskedAddress} · Scan Degraded (RPC Unreachable)`;
+    const ogDesc = evalRes.isLive
+      ? `Verdict ${evalRes.verdict}, Grade ${evalRes.grade} (${evalRes.score}/100) on Robinhood Chain (4663). ${evalRes.valueAtRiskSummary}. Check yours at postshor.xyz.`
+      : 'Robinhood Chain RPC is currently unreachable. Live state unverified offline. Check yours at postshor.xyz.';
+
+    const ogMetaBlock = [
+      `<title>${escAttr(ogTitle)}</title>`,
+      `<meta name="description" content="${escAttr(ogDesc)}">`,
+      `<link rel="canonical" href="${escAttr(canonicalUrl)}">`,
+      `<meta property="og:type" content="website">`,
+      `<meta property="og:site_name" content="POSTSHOR">`,
+      `<meta property="og:title" content="${escAttr(ogTitle)}">`,
+      `<meta property="og:description" content="${escAttr(ogDesc)}">`,
+      `<meta property="og:url" content="${escAttr(canonicalUrl)}">`,
+      `<meta property="og:image" content="${escAttr(ogImageUrl)}">`,
+      `<meta property="og:image:width" content="1200">`,
+      `<meta property="og:image:height" content="630">`,
+      `<meta property="og:image:type" content="image/png">`,
+      `<meta name="twitter:card" content="summary_large_image">`,
+      `<meta name="twitter:title" content="${escAttr(ogTitle)}">`,
+      `<meta name="twitter:description" content="${escAttr(ogDesc)}">`,
+      `<meta name="twitter:image" content="${escAttr(ogImageUrl)}">`,
+    ].join('\n  ');
+
+    const tpl = fs.readFileSync(path.join(__dirname, 'public', 'cert.html'), 'utf8');
+    const html = tpl.includes('<!-- OG_META_SLOT -->')
+      ? tpl.replace('<!-- OG_META_SLOT -->', ogMetaBlock)
+      : tpl.replace('</head>', `  ${ogMetaBlock}\n</head>`);
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    return res.end(html);
   }
 
   res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
   res.end('Not found');
 });
+
+if (!fs.existsSync(CONFIG_PATH)) {
+  console.error('Missing config.json. Copy config.example.json to config.json before starting the server.');
+  process.exit(1);
+}
 
 server.listen(PORT, HOST, () => {
   console.log(`POSTSHOR server running at http://${HOST}:${PORT}`);

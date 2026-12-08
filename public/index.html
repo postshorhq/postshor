@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="/css/postshor.css?v=soc1">
   <script src="/vendor/lenis.min.js" defer></script>
   <script src="/vendor/gsap.min.js" defer></script>
+  <script src="/vendor/ScrollTrigger.min.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main" data-i18n="skip_main">Skip to main content</a>
@@ -76,7 +77,7 @@
       <a href="#abstract" data-i18n="nav_abstract">Abstract</a>
       <a href="#oracle" data-i18n="nav_oracle">AI Oracle</a>
       <a href="#paper" data-i18n="nav_paper">1994 Paper</a>
-      <a href="#reductions" data-i18n="nav_reductions">Reductions</a>
+      <a href="#reductions" data-i18n="nav_reductions">Migrate</a>
       <a href="#canary" data-i18n="nav_canary">Challenge</a>
       <a href="/docs" data-i18n="nav_docs">Docs</a>
       <a href="/proof" data-i18n="nav_proof">Proof</a>
@@ -124,6 +125,25 @@
                 <button class="btn sm" id="simSpecimenBtn" type="button" data-i18n="scan_sim_btn">Load specimen (SIMULATION)</button>
                 <a class="btn sm" href="#paper" data-i18n="nav_paper">1994 Paper</a>
                 <a class="btn sm" href="/proof" data-i18n="nav_proof">Proof</a>
+              </div>
+              <div class="scan-trace-rail" id="scanTraceRail" hidden aria-hidden="true">
+                <div class="scan-trace-head">
+                  <span class="scan-trace-lbl" id="scanTraceLabel">CALIBRATING ROBINHOOD CHAIN (4663)...</span>
+                  <span class="scan-trace-pct" id="scanTracePct">0%</span>
+                </div>
+                <svg class="scan-trace-svg" viewBox="0 0 600 18" preserveAspectRatio="none">
+                  <line x1="0" y1="9" x2="600" y2="9" class="trace-track"/>
+                  <g class="trace-ticks">
+                    <line x1="0" y1="4" x2="0" y2="14"/><line x1="60" y1="6" x2="60" y2="12"/>
+                    <line x1="120" y1="6" x2="120" y2="12"/><line x1="180" y1="6" x2="180" y2="12"/>
+                    <line x1="240" y1="6" x2="240" y2="12"/><line x1="300" y1="4" x2="300" y2="14"/>
+                    <line x1="360" y1="6" x2="360" y2="12"/><line x1="420" y1="6" x2="420" y2="12"/>
+                    <line x1="480" y1="6" x2="480" y2="12"/><line x1="540" y1="6" x2="540" y2="12"/>
+                    <line x1="600" y1="4" x2="600" y2="14"/>
+                  </g>
+                  <line id="scanTraceLine" x1="0" y1="9" x2="600" y2="9" class="trace-line" stroke-dasharray="600" stroke-dashoffset="600"/>
+                  <circle id="scanTraceDot" cx="0" cy="9" r="3.5" class="trace-dot"/>
+                </svg>
               </div>
               <div class="scan-drawer" id="scanResult" aria-live="polite" hidden></div>
             </div>
@@ -694,6 +714,12 @@
               </span>
             </div>
 
+            <div class="canary-counter-box" id="canaryCounterBox">
+              <div class="canary-day-headline" id="canaryDayHeadline">Day -- - checking live chain state...</div>
+              <div class="canary-log-line mono" id="canaryLogLine">Reading Robinhood Chain (4663) RPC...</div>
+              <div class="canary-basis-line mono-dim" id="canaryBasisLine">Basis: Day 1 = 2026-12-05 UTC (documented public debut in /contracts changelog; no on-chain anchor tx yet).</div>
+            </div>
+
             <div class="spec-list" id="canarySpecs">
               <div class="spec-row"><span class="spec-k">Preimage Seed</span><span class="spec-v">POSTSHOR-CANARY-V1-ROBINHOOD-4663:0</span></div>
               <div class="spec-row"><span class="spec-k">Canary Address</span><span class="spec-v">0x9bd1aba9f1c719739da6a73e707d128ecb66510a</span></div>
@@ -892,7 +918,7 @@
               <div class="spec-row"><span class="spec-k">Migration Pipeline (Step IV)</span><span class="spec-v" id="boundsMigrationChip"><span class="chip">PLANNED</span> Factory not deployed yet; source &amp; client pipeline ready</span></div>
               <div class="spec-row"><span class="spec-k">Meridian Canary NUMS</span><span class="spec-v"><span class="chip ok">LIVE</span> Trustless point; currently 0 ETH (unfunded)</span></div>
               <div class="spec-row"><span class="spec-k">PostShorAccount.sol</span><span class="spec-v"><span class="chip warn">UNAUDITED</span> 150 lines published; deploy pending audit</span></div>
-              <div class="spec-row"><span class="spec-k">Token CA</span><span class="spec-v" id="boundsCaChip"><span class="chip">PLANNED</span> Published via Admin at launch</span></div>
+              <div class="spec-row"><span class="spec-k">POSTSHOR Token CA</span><span class="spec-v" id="boundsCaChip"><span class="chip">PLANNED</span> Published via Admin at launch</span></div>
             </div>
             <div class="touch-link-row"><a href="/proof">/proof</a><span aria-hidden="true">·</span><a href="/proof#anatomy-exhibit">Exposure Anatomy</a><span aria-hidden="true">·</span><a href="/docs#build-status">Build Status</a><span aria-hidden="true">·</span><a href="/contracts/PostShorAccount.sol">PostShorAccount.sol</a></div>
           </div>

@@ -3,6 +3,7 @@
 
 import { keccak256Bytes, hexToBytes, bytesToHex } from '/js/wots-browser.js';
 import { t } from '/js/i18n.js';
+import { evaluateScanVerdict } from '/js/verdict.js';
 
 const CANARY_ADDR = '0x9bd1aba9f1c719739da6a73e707d128ecb66510a';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -157,7 +158,8 @@ export function mountAnatomyExhibit(container) {
         ? 'eth_getTransactionCount == 0'
         : 'Requires first outgoing tx block timestamp (not served by pruned public RPC)';
 
-    const scoreVal = `status=${m.status} | keyExposed=${m.keyExposedBit} | atRiskItems=${m.totalAtRiskItems} (ETH:${m.ethItem} [${m.ethBalance} ETH] + tokens:${m.tokenItems}/5 + approvals:${m.approvalItems}/2) | estMigrationSteps=${m.migrationSteps}`;
+    const evalRes = evaluateScanVerdict(lastScan, null, { address: m.addr });
+    const scoreVal = `Verdict ${evalRes.verdict} · Grade ${evalRes.grade} (${evalRes.score}/100) | ${evalRes.scoreArithmetic} | atRiskItems=${m.totalAtRiskItems} (ETH:${m.ethItem} [${m.ethBalance} ETH] + tokens:${m.tokenItems}/5 + approvals:${m.approvalItems}/2) | estMigrationSteps=${m.migrationSteps}`;
     const scoreSrc = `eth_getBalance + 5 ERC-20 balanceOf + 2 spender allowances @ block #${m.blockNum} (${m.checkedAt})`;
 
     const rows = [

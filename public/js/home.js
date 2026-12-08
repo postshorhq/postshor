@@ -1,5 +1,6 @@
 import { mountLangSwitcher, getLang, t } from '/js/i18n.js';
 import { initQftLattice } from '/js/qft-hero.js';
+import { evaluateScanVerdict, buildXIntentUrl } from '/js/verdict.js';
 import {
   connectRobinhoodWallet,
   sendAndConfirmTransaction,
@@ -90,10 +91,10 @@ function animateSwap(el) {
 // Boot optical FX engine
 runCalibrationIntro();
 const qField = initQuantumField($('#qfield'));
-initPhotonMotes($('#motes'));
-upgradeLivingPlate($('#shorLivingImg'), [0.46, 0.36]);
-upgradeLivingPlate($('#canaryLivingImg'), [0.5, 0.5]);
-initScrollAndTilt();
+const motesCtrl = initPhotonMotes($('#motes'));
+const shorPlate = upgradeLivingPlate($('#shorLivingImg'), [0.46, 0.36]);
+const canaryPlate = upgradeLivingPlate($('#canaryLivingImg'), [0.5, 0.5]);
+const scrollCtrl = initScrollAndTilt();
 
 // Gas & Verification Cost Estimator with smooth tweened readouts
 {
@@ -275,6 +276,10 @@ $$('[data-period]').forEach((b) => {
 function setGlobalMotionPaused(paused) {
   document.body.classList.toggle('motion-paused', paused);
   qField.setPaused(paused);
+  if (motesCtrl && motesCtrl.setPaused) motesCtrl.setPaused(paused);
+  if (shorPlate && shorPlate.setPaused) shorPlate.setPaused(paused);
+  if (canaryPlate && canaryPlate.setPaused) canaryPlate.setPaused(paused);
+  if (scrollCtrl && scrollCtrl.setPaused) scrollCtrl.setPaused(paused);
   const mb = $('#marqueeBand');
   if (mb) mb.classList.toggle('paused', paused);
   const mpBtn = $('#marqueePauseBtn');
@@ -500,7 +505,7 @@ $$('#reductionRail .medallion-node').forEach((node) => {
 selectReductionStep(0);
 if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
   setInterval(() => {
-    if (!railAuto || document.hidden) return;
+    if (!railAuto || document.hidden || document.body.classList.contains('motion-paused')) return;
     const rail = $('#reductionRail');
     if (!rail) return;
     const r = rail.getBoundingClientRect();
@@ -520,6 +525,8 @@ window.addEventListener('postshor:lang', (e) => {
   renderTheorem(activeTheorem);
   selectReductionStep(activeStep);
   if (SITE_CFG && !SITE_CFG.ca) $('#caStatusText').textContent = t('ca_prelaunch');
+  if (lastScanRecord) renderScanPanel(lastScanRecord.data, lastScanRecord.isSim);
+  if (lastCanaryData) renderCanaryCounter(lastCanaryData);
 });
 
 // Single-source server config (dual-state: CA empty vs CA filled)
@@ -1095,46 +1102,137 @@ if (migScanConnBtn) {
 }
 syncMigrationConnectUI();
 
-// Hero Dry-Run Scan Proof Scanner
+// Hero Dry-Run Scan Proof Scanner + Precision Measuring Trace
+let scanTraceTween = null;
+
+function setTraceProgress(pct) {
+  const line = $('#scanTraceLine');
+  const dot = $('#scanTraceDot');
+  const pctEl = $('#scanTracePct');
+  const lblEl = $('#scanTraceLabel');
+  const clamped = Math.max(0, Math.min(100, pct));
+  const offset = 600 * (1 - clamped / 100);
+  if (line) line.setAttribute('stroke-dashoffset', offset.toFixed(1));
+  if (dot) dot.setAttribute('cx', (clamped * 6).toFixed(1));
+  if (pctEl) pctEl.textContent = `${Math.round(clamped)}%`;
+  if (lblEl) {
+    if (clamped < 30) lblEl.textContent = 'CHAIN 4663 · READING NONCE & CODE';
+    else if (clamped < 68) lblEl.textContent = 'SCANNING BALANCES (ETH + 5 STOCK TOKENS)';
+    else if (clamped < 98) lblEl.textContent = 'CHECKING DEX ALLOWANCES & CERTIFICATES';
+  }
+}
+
+function startScanTrace() {
+  const rail = $('#scanTraceRail');
+  if (!rail) return;
+  rail.hidden = false;
+  rail.dataset.tone = 'active';
+  if (scanTraceTween) { scanTraceTween.kill(); scanTraceTween = null; }
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('motion-paused');
+  if (reduced || !window.gsap) {
+    setTraceProgress(80);
+    return;
+  }
+  const state = { pct: 0 };
+  setTraceProgress(0);
+  scanTraceTween = window.gsap.to(state, {
+    pct: 84,
+    duration: 1.15,
+    ease: 'power2.out',
+    onUpdate: () => setTraceProgress(state.pct),
+  });
+}
+
+function finishScanTrace(evalRes) {
+  const rail = $('#scanTraceRail');
+  const lblEl = $('#scanTraceLabel');
+  if (!rail) return;
+  if (scanTraceTween) { scanTraceTween.kill(); scanTraceTween = null; }
+  rail.dataset.tone = evalRes.chipClass || 'warn';
+  if (lblEl) lblEl.textContent = evalRes.isLive ? `CALIBRATED · ${evalRes.verdict}` : 'DEGRADED · RPC UNREACHABLE';
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('motion-paused');
+  if (reduced || !window.gsap) {
+    setTraceProgress(100);
+    return;
+  }
+  const cur = Number($('#scanTracePct')?.textContent?.replace('%', '') || 80);
+  const state = { pct: Number.isFinite(cur) ? cur : 80 };
+  scanTraceTween = window.gsap.to(state, {
+    pct: 100,
+    duration: 0.34,
+    ease: 'power2.out',
+    onUpdate: () => setTraceProgress(state.pct),
+  });
+}
+
+function verdictDescFor(evalRes) {
+  if (!evalRes || !evalRes.isLive) return t('v_degraded_desc');
+  if (evalRes.verdictCode === 'HIDDEN') return t('v_hidden_desc');
+  if (evalRes.verdictCode === 'EXPOSED') return t('v_exposed_desc');
+  if (evalRes.verdictCode === 'EXPOSED_FUNDED') return t('v_exposed_funded_desc');
+  return t('v_migrated_desc');
+}
+
 function renderScanPanel(data, isSim = false) {
   const out = $('#scanResult');
   out.hidden = false;
+  const addr = String(data.address || '').toLowerCase();
+  const priorCert = data.certId ? { id: data.certId, verifiedOnChain: true } : null;
+  const v = evaluateScanVerdict(data, priorCert, { address: addr });
   const seal = $('#heroSealStamp');
   if (seal) {
-    seal.textContent = data.status === 'EXPOSURE_RETIRED' ? 'WOTS' : isSim ? 'SIM' : '§94';
+    seal.textContent = v.verdictCode === 'MIGRATED' ? 'WOTS' : isSim ? 'SIM' : (v.grade || '§94');
   }
+
+  const canonicalLocalUrl = `${location.origin}/cert/${addr}`;
+  const canonicalShareUrl = `https://postshor.xyz/cert/${addr}`;
+  const cardImgUrl = `/api/card/${addr}.png?t=${Date.now()}`;
+  const xIntentUrl = buildXIntentUrl(data, v, canonicalShareUrl);
+
   if (data.state === 'degraded') {
+    if (qft) { qft.setMode('exposed'); updateQftCaption(); }
     out.innerHTML = `
+      <div class="verdict-banner">
+        <div class="verdict-banner-main">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+            <span class="eyebrow" style="margin:0">${esc(t('v_label'))}</span>
+            <span class="chip warn">DEGRADED · RPC UNREACHABLE</span>
+          </div>
+          <div class="verdict-banner-desc">${esc(t('v_degraded_desc'))}</div>
+        </div>
+        <div class="grade-dial" data-tone="warn">
+          <small>${esc(t('v_grade_label'))}</small>
+          <strong>--</strong>
+          <span>UNVERIFIED</span>
+        </div>
+      </div>
       <div class="spec-list">
-        <div class="spec-row"><span class="spec-k">Read State</span><span class="spec-v"><span class="chip warn">DEGRADED (RPC UNREACHABLE)</span></span></div>
-        <div class="spec-row"><span class="spec-k">Address</span><span class="spec-v">${esc(data.address)}</span></div>
+        <div class="spec-row"><span class="spec-k">Address</span><span class="spec-v">${esc(addr)}</span></div>
         <div class="spec-row"><span class="spec-k">Cause</span><span class="spec-v">${esc(data.reason)}</span></div>
         <div class="spec-row"><span class="spec-k">Checked At</span><span class="spec-v">${esc(data.checkedAt)}</span></div>
       </div>
+      <div class="scan-card-preview-wrap">
+        <img class="scan-card-preview" src="${esc(cardImgUrl)}" width="1200" height="630" loading="lazy" alt="POSTSHOR degraded scan notice card">
+      </div>
       <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn sm" id="retryScanBtn" type="button">Refresh RPC</button>
+        <a class="btn sm primary" href="/api/card/${esc(addr)}.png?download=1" download="postshor-scan-${esc(addr.slice(0, 10))}.png">${esc(t('card_download'))}</a>
+        <button class="btn sm" id="copyScanLinkBtn" type="button">${esc(t('card_copy_link'))}</button>
+        <a class="btn sm" href="${esc(xIntentUrl)}" target="_blank" rel="noopener">${esc(t('card_share_x'))}</a>
         <button class="btn sm" id="fallbackSimBtn" type="button">Load specimen (SIMULATION)</button>
-        <a class="btn sm" href="/cert/${esc(data.address)}">Open certificate</a>
+        <a class="btn sm" href="/cert/${esc(addr)}">Open certificate</a>
       </div>`;
-    $('#retryScanBtn').onclick = () => runLiveScan(data.address);
+    $('#retryScanBtn').onclick = () => runLiveScan(addr);
     $('#fallbackSimBtn').onclick = () => loadSpecimenSimulation();
+    $('#copyScanLinkBtn').onclick = () => copyText(canonicalLocalUrl);
+    lastScanRecord = { data, isSim: false };
     animateSwap(out);
     return;
   }
 
   const exposed = data.pubkeyExposed;
-  const stillAtRisk = exposed && (data.holdings.length > 0 || data.approvals.length > 0 || Number(data.ethBalance) > 0);
+  const stillAtRisk = exposed && v.hasValueBehindKey;
   if (qft) { qft.setMode(stillAtRisk ? 'exposed' : 'retired'); updateQftCaption(); }
-
-  const statusChip = isSim
-    ? '<span class="chip warn">SIMULATION · EXPOSED EOA SPECIMEN</span>'
-    : data.status === 'EXPOSURE_RETIRED'
-      ? '<span class="chip ok">EXPOSURE RETIRED</span>'
-      : data.status === 'UNEXPOSED_EOA'
-        ? '<span class="chip ok">UNEXPOSED EOA (0 OUTGOING TX)</span>'
-        : data.status === 'SMART_ACCOUNT'
-          ? '<span class="chip accent">CONTRACT ACCOUNT</span>'
-          : '<span class="chip warn">ECDSA PUBKEY EXPOSED</span>';
 
   const holdingsText = data.holdings.length
     ? data.holdings.map((h) => `${h.balance} ${h.symbol}`).join(', ')
@@ -1147,9 +1245,26 @@ function renderScanPanel(data, isSim = false) {
   const firstRevoke = data.approvals[0] ? revokeCalldata(data.approvals[0].spender) : null;
 
   out.innerHTML = `
+    <div class="verdict-banner">
+      <div class="verdict-banner-main">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+          <span class="eyebrow" style="margin:0">${esc(t('v_label'))}</span>
+          ${isSim ? '<span class="chip warn">SIMULATION SPECIMEN</span>' : ''}
+          <span class="chip ${esc(v.chipClass)}">${esc(v.verdict)}</span>
+        </div>
+        <div class="verdict-banner-desc">${esc(verdictDescFor(v))}</div>
+      </div>
+      <div class="grade-dial" data-tone="${esc(v.chipClass)}" aria-label="${esc(t('v_grade_label'))} ${esc(v.grade)}">
+        <small>${esc(t('v_grade_label'))}</small>
+        <strong>${esc(v.grade)}</strong>
+        <span>${esc(v.score)} / 100</span>
+      </div>
+    </div>
     <div class="spec-list">
-      <div class="spec-row"><span class="spec-k">Verdict</span><span class="spec-v">${statusChip}</span></div>
-      <div class="spec-row"><span class="spec-k">Address</span><span class="spec-v">${esc(data.address)}</span></div>
+      <div class="spec-row"><span class="spec-k">${esc(t('v_arith_label'))}</span><span class="spec-v">${esc(v.scoreArithmetic)}</span></div>
+      <div class="spec-row"><span class="spec-k">${esc(t('v_days_label'))}</span><span class="spec-v">${esc(v.daysExposedLabel)}</span></div>
+      <div class="spec-row"><span class="spec-k">${esc(t('v_risk_label'))}</span><span class="spec-v">${esc(v.valueAtRiskSummary)}</span></div>
+      <div class="spec-row"><span class="spec-k">Address</span><span class="spec-v">${esc(addr)}</span></div>
       <div class="spec-row"><span class="spec-k">Nonce / PubKey</span><span class="spec-v">${esc(data.txCount)} outgoing tx · ${exposed ? 'secp256k1 Q revealed on-chain' : 'not yet revealed'}</span></div>
       <div class="spec-row"><span class="spec-k">Balances</span><span class="spec-v">${esc(data.ethBalance)} ETH, ${esc(holdingsText)}</span></div>
       <div class="spec-row"><span class="spec-k">Live Approvals</span><span class="spec-v">${esc(approvalsText)}</span></div>
@@ -1157,13 +1272,26 @@ function renderScanPanel(data, isSim = false) {
       <div class="spec-row"><span class="spec-k">Migration Plan</span><span class="spec-v">${stepsNeeded} steps (1 WOTS root + ${data.holdings.length} transfers + ${data.approvals.length} revokes)</span></div>
       <div class="spec-row"><span class="spec-k">Source</span><span class="spec-v">${isSim ? 'SIMULATION specimen (illustrative only)' : `Robinhood Chain (4663) · block #${data.blockNumber} · ${data.checkedAt}`}</span></div>
     </div>
+    ${isSim
+      ? `<p class="mono-dim" style="margin:12px 0 0">${esc(t('card_sim_note'))}</p>`
+      : `<div class="scan-card-preview-wrap">
+          <img class="scan-card-preview" src="${esc(cardImgUrl)}" width="1200" height="630" loading="lazy" alt="POSTSHOR server-rendered scan proof card">
+        </div>`}
     <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn sm primary" id="proceedMigrateBtn" type="button">${getFactoryAddress() ? 'Choose to move assets' : 'Inspect migration plan'}</button>
-      <a class="btn sm" href="/cert/${esc(data.address)}">Open Live Certificate</a>
+      ${isSim ? '' : `
+        <a class="btn sm primary" href="/api/card/${esc(addr)}.png?download=1" download="postshor-scan-${esc(addr.slice(0, 10))}.png">${esc(t('card_download'))}</a>
+        <button class="btn sm" id="copyScanLinkBtn" type="button">${esc(t('card_copy_link'))}</button>
+        <a class="btn sm" href="${esc(xIntentUrl)}" target="_blank" rel="noopener">${esc(t('card_share_x'))}</a>
+      `}
+      <button class="btn sm ${isSim ? 'primary' : ''}" id="proceedMigrateBtn" type="button">${getFactoryAddress() ? 'Choose to move assets' : 'Inspect migration plan'}</button>
+      <a class="btn sm" href="/cert/${esc(addr)}">Open Live Certificate</a>
     </div>`;
 
   lastScanRecord = { data, isSim };
   syncMigrationConnectUI();
+
+  const copyBtn = $('#copyScanLinkBtn');
+  if (copyBtn) copyBtn.onclick = () => copyText(canonicalLocalUrl);
 
   const proceedBtn = $('#proceedMigrateBtn');
   if (proceedBtn) {
@@ -1180,15 +1308,15 @@ function renderScanPanel(data, isSim = false) {
     });
   }
 
-  $('#receiptStateChip').className = isSim ? 'chip warn' : 'chip ok';
-  $('#receiptStateChip').textContent = isSim ? 'SIMULATION RECEIPT' : 'LIVE SCAN PROOF';
+  $('#receiptStateChip').className = isSim ? 'chip warn' : `chip ${v.chipClass}`;
+  $('#receiptStateChip').textContent = isSim ? 'SIMULATION RECEIPT' : `${v.verdict} · ${v.grade}`;
   $('#heroReceiptSpecs').innerHTML = `
-    <div class="spec-row"><span class="spec-k">Old Address</span><span class="spec-v">${esc(short(data.address, 10, 8))}</span></div>
-    <div class="spec-row"><span class="spec-k">ECDSA Exposure</span><span class="spec-v">${exposed ? 'REVEALED (tx=' + data.txCount + ')' : 'UNEXPOSED'}</span></div>
+    <div class="spec-row"><span class="spec-k">Old Address</span><span class="spec-v">${esc(v.maskedAddress)}</span></div>
+    <div class="spec-row"><span class="spec-k">Verdict / Grade</span><span class="spec-v">${esc(v.verdict)} · Grade ${esc(v.grade)} (${esc(v.score)}/100)</span></div>
     <div class="spec-row"><span class="spec-k">Approvals to Revoke</span><span class="spec-v">${data.approvals.length} live allowances</span></div>
     <div class="spec-row"><span class="spec-k">Checked UTC</span><span class="spec-v">${esc(data.checkedAt)}</span></div>`;
-  $('#heroCertLink').href = '/cert/' + data.address;
-  $('#labCertLink').href = '/cert/' + data.address;
+  $('#heroCertLink').href = '/cert/' + addr;
+  $('#labCertLink').href = '/cert/' + addr;
   animateSwap(out);
 }
 
@@ -1201,12 +1329,17 @@ async function runLiveScan(rawAddr) {
   $('#scanBtn').disabled = true;
   $('#scanResult').hidden = false;
   $('#scanResult').innerHTML = '<p class="mono-dim" style="margin:0">Querying Robinhood Chain (chainId 4663) via server read proxy...</p>';
+  if (qft && qft.pulseShockwave) qft.pulseShockwave(0.65);
+  startScanTrace();
   try {
     const r = await fetch('/api/scan/' + addr);
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || 'Scan error');
+    const priorCert = data.certId ? { id: data.certId, verifiedOnChain: true } : null;
+    finishScanTrace(evaluateScanVerdict(data, priorCert, { address: addr }));
     renderScanPanel(data, false);
   } catch (e) {
+    finishScanTrace({ isLive: false, chipClass: 'bad', verdict: 'ERROR' });
     $('#scanResult').innerHTML = `<p class="mono-dim" style="color:var(--bad);margin:0">${esc(e.message)}</p>`;
   } finally {
     $('#scanBtn').disabled = false;
@@ -1593,8 +1726,32 @@ if (labMsgCopyBtn) {
   });
 }
 
-// Meridian Canary Live RPC Read + 10-line Self-Check
+// Meridian Canary Live RPC Read + 10-line Self-Check + Day Counter
 const CANARY_CHECK_CMD = `node -e 'const c=require("crypto"),P=0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2Fn,E=(P+1n)/4n;const mp=(b,e,m)=>{let r=1n;b%=m;while(e>0n){if(e&1n)r=r*b%m;e>>=1n;b=b*b%m}return r};const x=BigInt("0x"+c.createHash("sha256").update("POSTSHOR-CANARY-V1-ROBINHOOD-4663:0").digest("hex")),rhs=(mp(x,3n,P)+7n)%P,y=mp(rhs,E,P);console.log({x:"0x"+x.toString(16).padStart(64,"0"),onCurve:y*y%P===rhs})'`;
+let lastCanaryData = null;
+
+function renderCanaryCounter(c) {
+  const headEl = $('#canaryDayHeadline');
+  const logEl = $('#canaryLogLine');
+  const basisEl = $('#canaryBasisLine');
+  if (!headEl || !logEl || !basisEl || !c) return;
+  const days = Number(c.daysUntouched || 1);
+  const debut = c.debutDate || '2026-12-05';
+  const utcStamp = String(c.checkedAt || new Date().toISOString()).slice(0, 19).replace('T', ' ') + ' UTC';
+  if (c.state === 'live') {
+    headEl.textContent = c.status === 'UNTOUCHED'
+      ? t('canary_day_intact').replace('{n}', String(days))
+      : t('canary_day_breached').replace('{n}', String(days));
+    headEl.dataset.tone = c.status === 'UNTOUCHED' ? 'ok' : 'bad';
+    const balTxt = c.balanceEth === '0' ? '0 ETH (unfunded)' : `${c.balanceEth} ETH`;
+    logEl.textContent = `${utcStamp} · Block #${c.blockNumber} · outgoingTx=${c.outgoingTxCount} · ${balTxt}`;
+  } else {
+    headEl.textContent = t('canary_day_degraded').replace('{n}', String(days));
+    headEl.dataset.tone = 'warn';
+    logEl.textContent = `${utcStamp} · RPC unreachable · NUMS curve math verified locally`;
+  }
+  basisEl.textContent = t('canary_basis_tpl').replace('{date}', debut);
+}
 
 async function loadCanary() {
   $('#canaryStateChip').className = 'chip accent';
@@ -1602,6 +1759,8 @@ async function loadCanary() {
   try {
     const r = await fetch('/api/canary');
     const c = await r.json();
+    lastCanaryData = c;
+    renderCanaryCounter(c);
     if (c.state === 'live') {
       $('#canaryStateChip').className = c.status === 'UNTOUCHED' ? 'chip ok' : 'chip bad';
       $('#canaryStateChip').textContent = `LIVE · ${c.status} · DAY ${c.daysUntouched}`;

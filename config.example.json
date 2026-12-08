@@ -3,7 +3,7 @@
   "ticker": "",
   "tickerVisible": false,
   "ca": "",
-  "siteMode": "MAINTENANCE",
+  "siteMode": "LIVE",
   "modeMessage": "",
   "domain": "postshor.xyz",
   "socials": {
@@ -18,6 +18,22 @@
     "explorer": "https://robinhoodchain.blockscout.com"
   },
   "contracts": {
-    "accountFactory": ""
-  }
+    "accountFactory": "",
+    "referenceAccount": "",
+    "canaryNums": "0x9bd1aba9f1c719739da6a73e707d128ecb66510a",
+    "usdg": "",
+    "swapRouter": "0xcaf681a66d020601342297493863e78c959e5cb2",
+    "ponsFactory": "0x7eD598BcEf8bd9Edd8C97A195C6d13f40801EC7e"
+  },
+  "trackedTokens": [],
+  "knownSpenders": [
+    {
+      "label": "Uniswap V3 SwapRouter02",
+      "address": "0xcaf681a66d020601342297493863e78c959e5cb2"
+    },
+    {
+      "label": "Pons Curve Factory",
+      "address": "0x7eD598BcEf8bd9Edd8C97A195C6d13f40801EC7e"
+    }
+  ]
 }
