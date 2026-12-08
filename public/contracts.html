@@ -68,7 +68,7 @@
   <footer class="site-footer">
     <div class="wrap footer-row">
       <span>POSTSHOR · Official Contracts Registry · Robinhood Chain (4663)</span>
-      <div class="footer-links"><a href="/">Home</a><a href="/proof">Proof</a><a href="/contracts/PostShorAccount.sol">PostShorAccount.sol</a></div>
+      <div class="footer-links"><a href="/">Home</a><a href="/proof">Proof</a><a href="/contracts/PostShorAccount.sol">PostShorAccount.sol</a><a href="/contracts/PostShorAccountFactory.sol">PostShorAccountFactory.sol</a></div>
     </div>
   </footer>
 
@@ -85,6 +85,7 @@
       const rows = [
         [`${(cfg.ticker && cfg.tickerVisible) ? '$' + cfg.ticker + ' Token' : 'Token'} CA`, cfg.ca, cfg.ca ? 'LIVE' : 'PRE-LAUNCH · CA AT LAUNCH'],
         ['PostShorAccount Factory', cfg.contracts.accountFactory, cfg.contracts.accountFactory ? 'LIVE' : 'PLANNED (SOURCE PUBLISHED)'],
+        ['Reference PostShorAccount (Demo Only)', cfg.contracts.referenceAccount, cfg.contracts.referenceAccount ? 'LIVE · REFERENCE DEMO' : 'PLANNED (SOURCE PUBLISHED)'],
         ['Meridian Canary (NUMS v1)', cfg.contracts.canaryNums, 'LIVE · TRUSTLESS NUMS'],
         ['USDG (Robinhood Chain)', cfg.contracts.usdg, 'EXTERNAL · THIRD-PARTY'],
         ['Uniswap V3 SwapRouter02', cfg.contracts.swapRouter, 'EXTERNAL · TRACKED SPENDER'],

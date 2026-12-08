@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>POSTSHOR · Peter Shor's 1994 Algorithm &amp; Post-Quantum Migration</title>
-  <meta name="description" content="Peter Shor solved the discrete logarithm in 1994. Move exposed Robinhood Chain stock tokens to an ownerless Merkle-WOTS account, revoke approvals, and issue a live Scan Proof Certificate.">
+  <meta name="description" content="POSTSHOR checks if your Robinhood Chain wallet's public key is exposed to future quantum computers, lists risky token approvals to revoke, and builds a quantum-resistant smart account to migrate into.">
   <meta name="theme-color" content="#050608">
   <link rel="icon" href="/brand/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -56,7 +56,7 @@
         <a href="#abstract" aria-current="page" data-i18n="nav_abstract">Abstract</a>
         <a href="#oracle" data-i18n="nav_oracle">AI Oracle</a>
         <a href="#paper" data-i18n="nav_paper">1994 Paper</a>
-        <a href="#reductions" data-i18n="nav_reductions">Reductions</a>
+        <a href="#reductions" data-i18n="nav_reductions">Migrate</a>
         <a href="/docs" data-i18n="nav_docs">Docs</a>
         <a href="/proof" data-i18n="nav_proof">Proof</a>
         <a href="/contracts" data-i18n="nav_contracts">Contracts</a>
@@ -104,8 +104,8 @@
       <div class="wrap hero-grid">
         <div>
           <p class="hero-dateline" data-i18n="hero_eyebrow">FOCS 1994 · BELL LABORATORIES · ROBINHOOD CHAIN 4663</p>
-          <h1 data-i18n="hero_title">Shor broke ECDSA in 1994. Move out of the period.</h1>
-          <p class="hero-subline" data-i18n="hero_sub">Retire ECDSA-exposed Robinhood Chain stock wallets into an ownerless Merkle-WOTS account, revoke lingering approvals, and publish a live Scan Proof Certificate.</p>
+          <h1 data-i18n="hero_title">Shor proved in 1994 that quantum computers can break today's wallets. Check if your address is exposed.</h1>
+          <p class="hero-subline" data-i18n="hero_sub">Quantum computers strong enough to crack wallets are still years away, but every outgoing transaction leaves your public key on-chain forever. Paste any Robinhood Chain address below (no wallet connect) to check your exposure, list lingering token approvals, and inspect our open quantum-resistant smart account.</p>
           <div class="hero-console">
             <div class="console-tabs" role="tablist" aria-label="Hero instrument mode">
               <button class="console-tab active" role="tab" aria-selected="true" id="tabScanMode" type="button" data-i18n="tab_scan_mode">Scan Proof (0x)</button>
@@ -204,6 +204,49 @@
       <div class="marquee-track" id="marqueeTrack"></div>
       <button class="marquee-pause" id="marqueePauseBtn" type="button" aria-pressed="false" aria-label="Pause moving facts ribbon">Pause</button>
     </div>
+
+    <!-- Plain-English 3-Step "How It Works" Block -->
+    <section class="band" id="how-it-works">
+      <div class="wrap">
+        <div class="sec-head" style="margin-bottom:28px">
+          <p class="eyebrow" data-i18n="hiw_kicker">PLAIN OVERVIEW · WHAT WORKS TODAY VS WHAT IS NEXT</p>
+          <h2 data-i18n="hiw_title">How POSTSHOR works in three steps.</h2>
+          <p data-i18n="hiw_sub">POSTSHOR checks if your Robinhood Chain wallet's public key is exposed to future quantum computers, lists risky token approvals to revoke, and builds a quantum-resistant smart account to migrate into.</p>
+        </div>
+        <div class="parts-list">
+          <article class="part-plate" style="--si:0">
+            <span class="part-num">01</span>
+            <div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+                <h4 style="margin:0" data-i18n="hiw1_t">Check your wallet</h4>
+                <span class="chip ok">LIVE</span>
+              </div>
+              <p data-i18n="hiw1_d">Before a wallet sends its first transaction, its public key stays hidden behind its address hash. The moment you send one outgoing transaction, that public key is recorded on-chain permanently. Paste any 0x address (no wallet connect needed) to check if your key is exposed and see your tracked stock tokens (NVDA, SPY, TSLA, WETH, USDG) plus active DEX approvals.</p>
+            </div>
+          </article>
+          <article class="part-plate" style="--si:1">
+            <span class="part-num">02</span>
+            <div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+                <h4 style="margin:0" data-i18n="hiw2_t">Review your cleanup plan</h4>
+                <span class="chip ok">LIVE</span>
+              </div>
+              <p data-i18n="hiw2_d">Even if you move tokens to a new wallet later, old unlimited DEX approvals on SwapRouter02 or Pons Factory stay open on your exposed address. POSTSHOR lists every active allowance, generates exact approve(spender, 0) revoke data, and publishes our 150-line open-source PostShorAccount.sol smart account for inspection.</p>
+            </div>
+          </article>
+          <article class="part-plate" style="--si:2">
+            <span class="part-num">03</span>
+            <div>
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+                <h4 style="margin:0" data-i18n="hiw3_t">Migrate to a quantum-resistant account and verify</h4>
+                <span class="chip" id="hiwStep3Chip">PLANNED</span>
+              </div>
+              <p data-i18n="hiw3_d">Once the account factory is deployed and reviewed, you will be able to deploy your own ownerless, hash-based smart account (with no admin key or upgrade proxy), move your tokens, revoke old approvals, and verify on /cert/&lt;address&gt; that your old address holds zero funds and zero approvals.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
 
     <!-- Kinetic Equation Drift Band -->
     <section class="kin-band" id="kinBand" aria-hidden="true">
@@ -412,17 +455,35 @@
               <button class="btn sm" id="migrateDisconnectBtn" type="button" hidden data-i18n="mig_disconnect_btn">Disconnect</button>
             </div>
           </div>
+
+          <div id="migratePipeline" hidden style="margin-top:18px;padding-top:18px;border-top:1px solid var(--line)">
+            <div class="spec-list" id="migrateWotsMeta" style="margin-bottom:14px"></div>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+              <button class="btn sm" id="migrateDeriveWotsBtn" type="button">Derive Keccak-256 WOTS+C Key Tree (h=10)</button>
+              <button class="btn sm" id="migrateScanConnectedBtn" type="button" hidden>Scan connected wallet</button>
+            </div>
+            <pre class="code-pane" id="migrateSeedBox" hidden style="margin-bottom:12px"></pre>
+            <label id="migrateSeedAckWrap" hidden style="display:flex;gap:8px;align-items:center;font-size:13.5px;color:var(--mute);margin-bottom:14px">
+              <input type="checkbox" id="migrateSeedAck">
+              <span>I have backed up the 24-word WOTS+C recovery seed offline. Only this seed can authorize spends from the new account.</span>
+            </label>
+            <div class="spec-list" id="migrateStepsList"></div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px">
+              <span class="mono-dim" id="migrateRunStatus">Review each step above before confirming in your wallet.</span>
+              <button class="btn primary" id="migrateExecuteBtn" type="button" disabled>Execute Migration Steps</button>
+            </div>
+          </div>
         </div>
 
-        <!-- Six Parts, 151 Lines of Solidity (Zero-void architectural split) -->
+        <!-- Six Parts, 150 Lines of Solidity (Zero-void architectural split) -->
         <div class="parts-grid">
           <div class="parts-side">
             <p class="eyebrow" data-i18n="parts_kicker">STANDALONE SMART ACCOUNT · ZERO OWNER</p>
-            <h3 data-i18n="parts_title">Six parts, 151 lines of Solidity.</h3>
+            <h3 data-i18n="parts_title">Six parts, 150 lines of Solidity.</h3>
             <p data-i18n="parts_sub">No ERC-4337 bundler lock-in. No upgrade proxy. Anyone can audit the entire contract in three minutes on Robinhood Chain Blockscout.</p>
             <div class="vault-card">
               <div class="spec-list">
-                <div class="spec-row"><span class="spec-k" data-i18n="parts_k_src">Contract Source</span><span class="spec-v">Solidity 0.8.24 (151 lines)</span></div>
+                <div class="spec-row"><span class="spec-k" data-i18n="parts_k_src">Contract Source</span><span class="spec-v">Solidity 0.8.24 (150 lines)</span></div>
                 <div class="spec-row"><span class="spec-k" data-i18n="parts_k_own">Owner Withdraw</span><span class="spec-v" style="color:var(--ok)" data-i18n="parts_v_own">None</span></div>
                 <div class="spec-row"><span class="spec-k" data-i18n="parts_k_guard">Key State Guard</span><span class="spec-v">uint32 nextLeafIndex</span></div>
               </div>
@@ -431,7 +492,7 @@
           </div>
 
           <div class="parts-list">
-            <article class="part-plate" style="--si:0"><span class="part-num">01</span><div><h4 data-i18n="p1_t">Exposure Oracle</h4><p data-i18n="p1_d">Checks Robinhood Chain nonce and outgoing signatures to distinguish hidden Keccak addresses from exposed secp256k1 keys.</p></div></article>
+            <article class="part-plate" style="--si:0"><span class="part-num">01</span><div><h4 data-i18n="p1_t">Exposure Oracle</h4><p data-i18n="p1_d">Checks Robinhood Chain outgoing transaction count (nonce &gt; 0) to distinguish unexposed Keccak addresses from addresses whose secp256k1 key is exposed on-chain.</p></div></article>
             <article class="part-plate" style="--si:1"><span class="part-num">02</span><div><h4 data-i18n="p2_t">Approval Revoker</h4><p data-i18n="p2_d">Generates exact ERC-20 approve(spender, 0) calldata for every active Router and Pons Factory allowance on the old address.</p></div></article>
             <article class="part-plate" style="--si:2"><span class="part-num">03</span><div><h4 data-i18n="p3_t">Browser-Local WOTS+C</h4><p data-i18n="p3_d">Derives 67 Keccak-256 hash chains deterministically from a 24-word seed in browser memory. Zero seed bytes leave your device.</p></div></article>
             <article class="part-plate" style="--si:3"><span class="part-num">04</span><div><h4 data-i18n="p4_t">On-Chain nextLeafIndex</h4><p data-i18n="p4_d">Enforces strict sequential leaf consumption in storage so one-time keys can never be accidentally reused across browsers.</p></div></article>
@@ -486,10 +547,10 @@
         <div class="lab-panel">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
             <p class="eyebrow" style="margin:0" data-i18n="lab_kicker">INTERACTIVE MINIATURE · LOCAL BROWSER CRYPTO (NO FUNDS MOVED)</p>
-            <span class="chip warn" id="labBadge" data-i18n="lab_badge">SIMULATION · LOCAL BROWSER ONLY</span>
+            <span class="chip ok" id="labBadge" data-i18n="lab_badge">LIVE · KECCAK-256 WOTS+C (LOCAL ONLY)</span>
           </div>
           <h3 data-i18n="lab_title">Derive a 24-word Merkle-WOTS tree, inspect revoke calldata, and tamper-test the receipt</h3>
-          <p class="mono-dim" style="margin:0" data-i18n="lab_sub">WebCrypto SHA-256 runs strictly inside this tab. Zero seed bytes leave your browser. Click Tamper to mutate 1 byte and watch canonical verification reject it.</p>
+          <p class="mono-dim" style="margin:0" data-i18n="lab_sub">Pure-JS Keccak-256 derives 1,024 WOTS+C leaves (67 chains, height 10) strictly inside this tab matching PostShorAccount.sol. Zero seed bytes leave your browser. Click Tamper to mutate 1 byte and watch leaf-0 verification reject it.</p>
 
           <div class="lab-actions">
             <button class="btn primary" id="labGenBtn" type="button" data-i18n="lab_gen">1. Derive 24-word WOTS tree</button>
@@ -509,6 +570,37 @@
                 <span class="chip" id="labVerifyChip" data-i18n="lab_await">AWAITING PROOF</span>
               </div>
               <pre class="code-pane" id="labCertOut">Click "2. Issue sample Scan Proof" then "3. Tamper 1 byte &amp; re-verify" to test canonical JSON digest rejection.</pre>
+            </div>
+          </div>
+
+          <div class="lab-msg-demo" id="labMsgDemo">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+              <p class="eyebrow" style="margin:0" data-i18n="lm_kicker">SIGN A TEST MESSAGE · LEAF 0 CONTRACT MATH</p>
+              <span class="chip warn" data-i18n="lm_badge">LOCAL DEMONSTRATION · TEST SEED (DISCARDED ON RELOAD)</span>
+            </div>
+            <h4 style="font-family:var(--disp);font-size:clamp(20px,2.2vw,26px);font-weight:600;margin:10px 0 6px" data-i18n="lm_title">Sign any message with one-time leaf 0, inspect raw signature bytes, and watch contract math verify it</h4>
+            <p class="mono-dim" style="margin:0 0 14px" data-i18n="lm_sub">Honest label: local browser demonstration using a throwaway test seed. No wallet connects, no gas is spent, and no transaction is sent. Shows all 67 raw 32-byte signature words (2,144 B) + 10 Merkle siblings (320 B) and every verification step from PostShorAccount.sol.</p>
+
+            <div class="hero-cmd-bar" style="margin-bottom:16px">
+              <label for="labMsgInput" class="sr" data-i18n="lm_title">Test message</label>
+              <input class="input" id="labMsgInput" type="text" maxlength="280" value="POSTSHOR test message on Robinhood Chain 4663" data-i18n-ph="lm_placeholder" placeholder="Type any message to sign with one-time leaf 0...">
+              <button class="btn primary" id="labMsgSignBtn" type="button" data-i18n="lm_sign_btn">Sign &amp; verify with Leaf 0</button>
+              <button class="btn" id="labMsgTamperBtn" type="button" disabled data-i18n="lm_tamper_btn">Flip 1 signature byte</button>
+              <button class="btn" id="labMsgCopyBtn" type="button" disabled data-i18n="lm_copy_btn">Copy raw signature</button>
+            </div>
+
+            <div class="lab-out-grid">
+              <div>
+                <p class="eyebrow" style="margin-bottom:8px" data-i18n="lm_left_head">RAW SIGNATURE BYTES (LEAF 0 · 2,144 B WOTS + 320 B MERKLE)</p>
+                <pre class="code-pane" id="labMsgSigOut">Click "Sign &amp; verify with Leaf 0" to produce the raw 67-chain signature bytes and 10-node Merkle proof.</pre>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap">
+                  <p class="eyebrow" style="margin:0" data-i18n="lm_right_head">STEP-BY-STEP CONTRACT VERIFICATION TRACE</p>
+                  <span class="chip" id="labMsgVerifyChip" data-i18n="lm_await">AWAITING MESSAGE</span>
+                </div>
+                <pre class="code-pane" id="labMsgTraceOut">Verification steps from PostShorAccount._verifyWotsAndMerkle (nibbles, checksum, hash chain completion, leaf hash, 10-level Merkle fold, root match) will appear here.</pre>
+              </div>
             </div>
           </div>
         </div>
@@ -560,7 +652,7 @@
             </button>
             <button class="door-btn" role="tab" aria-selected="false" data-door="2" type="button">
               <b data-i18n="door3_t">III. Standalone Solidity Contract</b>
-              <small data-i18n="door3_d">151 lines of Solidity 0.8.24. Zero owner, zero proxy, on-chain nextLeafIndex.</small>
+              <small data-i18n="door3_d">150 lines of Solidity 0.8.24. Zero owner, zero proxy, on-chain nextLeafIndex.</small>
             </button>
           </div>
           <div class="term-box">
@@ -579,7 +671,7 @@
           <div class="sec-head">
             <p class="eyebrow" data-i18n="canary_kicker">§4 · THE DISCRETE LOG CHALLENGE · MERIDIAN CANARY (TRUSTLESS NUMS)</p>
             <h2 data-i18n="canary_title">An open instance of Shor's 1994 problem with zero private key ever created.</h2>
-            <p data-i18n="canary_sub">Derived deterministically on secp256k1 from "POSTSHOR-CANARY-V1-ROBINHOOD-4663:0" as a Nothing-Up-My-Sleeve (NUMS) point. Nobody, including the authors, holds the private key. Only solving ECDLP moves the funds.</p>
+            <p data-i18n="canary_sub">A public quantum alarm address with no private key. Derived deterministically on secp256k1 from "POSTSHOR-CANARY-V1-ROBINHOOD-4663:0" as a Nothing-Up-My-Sleeve (NUMS) point. Nobody, including the authors, holds a key; only breaking wallet cryptography could ever move funds deposited here.</p>
           </div>
         </div>
 
@@ -665,6 +757,121 @@
       </div>
     </section>
 
+    <!-- §4B COMPARISON TABLE & ROLE POWERS/LIMITS -->
+    <section class="band" id="compare">
+      <div class="wrap">
+        <div class="head-row">
+          <div class="head-glyph" aria-hidden="true">⇄</div>
+          <div class="sec-head">
+            <p class="eyebrow" data-i18n="cmp_kicker">SIDE-BY-SIDE COMPARISON · HONEST TRADE-OFFS</p>
+            <h2 data-i18n="cmp_title">Standard wallet vs POSTSHOR account vs moving to a new chain.</h2>
+            <p data-i18n="cmp_sub">Every route has real costs and gaps. Rows where POSTSHOR loses today (no external audit yet, recovery still planned) are stated plainly alongside gas and chain trade-offs.</p>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="cmp_h_dim">Dimension</th>
+                <th data-i18n="cmp_h_eoa">Standard EOA Wallet</th>
+                <th data-i18n="cmp_h_pshor">POSTSHOR Account (WOTS+C)</th>
+                <th data-i18n="cmp_h_chain">New PQ Chain Route</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong data-i18n="cmp_r1_k">Signature scheme</strong></td>
+                <td data-i18n="cmp_r1_eoa">secp256k1 ECDSA (single key)</td>
+                <td data-i18n="cmp_r1_pshor">Keccak-256 WOTS+C + height-10 Merkle tree</td>
+                <td data-i18n="cmp_r1_chain">Lattice / dual PQ signatures on separate L1</td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cmp_r2_k">Quantum resistance</strong></td>
+                <td data-i18n="cmp_r2_eoa">Vulnerable after first outgoing tx</td>
+                <td data-i18n="cmp_r2_pshor">Designed for it (hash preimage, not a guarantee)</td>
+                <td data-i18n="cmp_r2_chain">Designed for it (separate chain assumptions)</td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cmp_r3_k">Stays on Robinhood Chain (4663)</strong></td>
+                <td data-i18n="cmp_r3_eoa">Yes</td>
+                <td data-i18n="cmp_r3_pshor">Yes (assets &amp; DEX stay on same chain)</td>
+                <td data-i18n="cmp_r3_chain">No (requires bridge to a new network)</td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cmp_r4_k">On-chain verification gas (EVM)</strong></td>
+                <td data-i18n="cmp_r4_eoa">Native ecrecover (~3k gas)</td>
+                <td data-i18n="cmp_r4_pshor">~73,000 gas / ~468 B digest verify (WOTS+C)</td>
+                <td data-i18n="cmp_r4_chain">~5,250,000 gas for ML-DSA-65 if run on EVM</td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cmp_r5_k">External security audit</strong></td>
+                <td data-i18n="cmp_r5_eoa">Battle-tested EVM primitive</td>
+                <td><span class="chip warn" data-i18n="cmp_r5_pshor">None yet (150-line source open to read)</span></td>
+                <td data-i18n="cmp_r5_chain">Varies by chain and launch stage</td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cmp_r6_k">Recovery if seed is lost</strong></td>
+                <td data-i18n="cmp_r6_eoa">24-word seed backup only</td>
+                <td><span class="chip warn" data-i18n="cmp_r6_pshor">PLANNED: none yet (seed loss = account loss; 1,024 finite leaves)</span></td>
+                <td data-i18n="cmp_r6_chain">Depends on target chain / vault design</td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cmp_r7_k">Gas fee payment</strong></td>
+                <td data-i18n="cmp_r7_eoa">Paid by the same EOA</td>
+                <td data-i18n="cmp_r7_pshor">Small ECDSA helper wallet still pays L2 gas</td>
+                <td data-i18n="cmp_r7_chain">Native token on the new chain</td>
+              </tr>
+              <tr>
+                <td><strong data-i18n="cmp_r8_k">What works today</strong></td>
+                <td data-i18n="cmp_r8_eoa">Live everywhere</td>
+                <td data-i18n="cmp_r8_pshor">Scan, WOTS lab, Canary, /proof live; factory deploy pending</td>
+                <td data-i18n="cmp_r8_chain">Often devnet or awaiting mainnet bridge</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="mono-dim" style="margin:12px 0 38px" data-i18n="cmp_tradeoff">Why single-scheme WOTS+C: verifying lattice ML-DSA-65 on EVM costs ~5.25M gas vs ~73k gas for hash-based WOTS+C. Hash-only verification is a deliberate cost trade-off for staying on Robinhood Chain (4663).</p>
+
+        <p class="eyebrow" data-i18n="roles_kicker">POWERS &amp; LIMITS · EACH PART IN ONE BREATH</p>
+        <h3 style="font-family:var(--disp);font-size:clamp(24px,2.8vw,34px);font-weight:600;margin:0 0 18px" data-i18n="roles_title">What each POSTSHOR instrument can and cannot do</h3>
+        <div class="role-cards-grid">
+          <article class="role-card">
+            <div class="role-card-head">
+              <h4 data-i18n="role_scan_t">Scan</h4>
+              <a class="chip ok" href="#abstract">/api/scan</a>
+            </div>
+            <p class="role-pl-row"><strong data-i18n="roles_power">Power:</strong> <span data-i18n="role_scan_p">Reads nonce exposure, ETH, 5 tracked stock tokens, and 2 DEX spender allowances with zero wallet connect.</span></p>
+            <p class="role-pl-row"><strong data-i18n="roles_limit">Limit:</strong> <span data-i18n="role_scan_l">Read-only; cannot move tokens, revoke approvals, or index unlisted historical txs on pruned RPC.</span></p>
+          </article>
+          <article class="role-card">
+            <div class="role-card-head">
+              <h4 data-i18n="role_proof_t">Proof</h4>
+              <a class="chip ok" href="/proof">/proof</a>
+            </div>
+            <p class="role-pl-row"><strong data-i18n="roles_power">Power:</strong> <span data-i18n="role_proof_p">Cross-checks RPC health, contract SHA-256, Exposure Anatomy, and client-side Ed25519 + RPC cert checks.</span></p>
+            <p class="role-pl-row"><strong data-i18n="roles_limit">Limit:</strong> <span data-i18n="role_proof_l">Reflects live chain state and local verification; cannot substitute for an independent Solidity audit.</span></p>
+          </article>
+          <article class="role-card">
+            <div class="role-card-head">
+              <h4 data-i18n="role_acc_t">Account</h4>
+              <a class="chip" href="/contracts/PostShorAccount.sol">150 lines</a>
+            </div>
+            <p class="role-pl-row"><strong data-i18n="roles_power">Power:</strong> <span data-i18n="role_acc_p">Ownerless WOTS+C smart account with 1,024 one-time keys, sequential nextLeafIndex, and root rotation.</span></p>
+            <p class="role-pl-row"><strong data-i18n="roles_limit">Limit:</strong> <span data-i18n="role_acc_l">Unaudited, factory undeployed, no recovery path yet (seed loss = account loss), and ECDSA pays L2 gas.</span></p>
+          </article>
+          <article class="role-card">
+            <div class="role-card-head">
+              <h4 data-i18n="role_can_t">Canary</h4>
+              <a class="chip ok" href="#canary">NUMS v1</a>
+            </div>
+            <p class="role-pl-row"><strong data-i18n="roles_power">Power:</strong> <span data-i18n="role_can_p">Trustless secp256k1 point from public text; anyone can verify zero private key exists and watch it live.</span></p>
+            <p class="role-pl-row"><strong data-i18n="roles_limit">Limit:</strong> <span data-i18n="role_can_l">Passive alarm only (currently 0 ETH unfunded); detects an ECDLP break rather than protecting your wallet.</span></p>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <!-- §5 OPEN BOUNDS & ASSUMPTIONS -->
     <section class="band" id="bounds">
       <div class="wrap">
@@ -681,18 +888,19 @@
             <h3 data-i18n="bounds_card_h">LIVE VS PLANNED · WRITTEN LIMITS</h3>
             <div class="spec-list">
               <div class="spec-row"><span class="spec-k">Dry-Run RPC Scanner</span><span class="spec-v"><span class="chip ok">LIVE</span> Read-only; tracks ETH + 5 tokens + 2 spenders</span></div>
-              <div class="spec-row"><span class="spec-k">Browser WOTS Lab</span><span class="spec-v"><span class="chip ok">LIVE</span> Local crypto; never broadcasts by itself</span></div>
-              <div class="spec-row"><span class="spec-k">Meridian Canary NUMS</span><span class="spec-v"><span class="chip ok">LIVE</span> Trustless point; funding tx linked once funded</span></div>
-              <div class="spec-row"><span class="spec-k">PostShorAccount.sol</span><span class="spec-v"><span class="chip warn">UNAUDITED</span> 151 lines published; deploy pending audit</span></div>
-              <div class="spec-row"><span class="spec-k">$PSHOR Token CA</span><span class="spec-v" id="boundsCaChip"><span class="chip">PLANNED</span> Published via Admin at launch</span></div>
+              <div class="spec-row"><span class="spec-k">Browser WOTS+C Lab</span><span class="spec-v"><span class="chip ok">LIVE</span> Keccak-256 (67 chains, h=10); never broadcasts by itself</span></div>
+              <div class="spec-row"><span class="spec-k">Migration Pipeline (Step IV)</span><span class="spec-v" id="boundsMigrationChip"><span class="chip">PLANNED</span> Factory not deployed yet; source &amp; client pipeline ready</span></div>
+              <div class="spec-row"><span class="spec-k">Meridian Canary NUMS</span><span class="spec-v"><span class="chip ok">LIVE</span> Trustless point; currently 0 ETH (unfunded)</span></div>
+              <div class="spec-row"><span class="spec-k">PostShorAccount.sol</span><span class="spec-v"><span class="chip warn">UNAUDITED</span> 150 lines published; deploy pending audit</span></div>
+              <div class="spec-row"><span class="spec-k">Token CA</span><span class="spec-v" id="boundsCaChip"><span class="chip">PLANNED</span> Published via Admin at launch</span></div>
             </div>
-            <div class="touch-link-row"><a href="/proof">/proof</a><span aria-hidden="true">·</span><a href="/proof.json">/proof.json</a><span aria-hidden="true">·</span><a href="/contracts/PostShorAccount.sol">PostShorAccount.sol</a></div>
+            <div class="touch-link-row"><a href="/proof">/proof</a><span aria-hidden="true">·</span><a href="/proof#anatomy-exhibit">Exposure Anatomy</a><span aria-hidden="true">·</span><a href="/docs#build-status">Build Status</a><span aria-hidden="true">·</span><a href="/contracts/PostShorAccount.sol">PostShorAccount.sol</a></div>
           </div>
 
           <div class="faq-list">
             <details open>
               <summary data-i18n="faq1_q">Has the PostShorAccount WOTS contract been externally audited?</summary>
-              <p data-i18n="faq1_a">No. It has NOT undergone an independent third-party audit yet. The contract is intentionally minimal (151 lines of Solidity 0.8.24, zero owner role, zero admin withdraw, zero proxy) so anyone can read it in 3 minutes. Start only with small balances until audited.</p>
+              <p data-i18n="faq1_a">No. It has NOT undergone an independent third-party audit yet. The contract is intentionally minimal (150 lines of Solidity 0.8.24, zero owner role, zero admin withdraw, zero proxy) so anyone can read it in 3 minutes. Start only with small balances until audited.</p>
             </details>
             <details>
               <summary data-i18n="faq2_q">Does migrating erase my old ECDSA public key?</summary>
@@ -729,7 +937,7 @@
             <h4 data-i18n="footer_col1">Protocol</h4>
             <a href="#abstract" data-i18n="nav_abstract">Abstract</a>
             <a href="#paper" data-i18n="nav_paper">1994 Paper</a>
-            <a href="#reductions" data-i18n="nav_reductions">Reductions</a>
+            <a href="#reductions" data-i18n="nav_reductions">Migrate</a>
             <a href="#canary" data-i18n="nav_canary">Challenge</a>
             <a href="#bounds">Open Bounds</a>
           </div>

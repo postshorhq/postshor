@@ -1,6 +1,11 @@
 import { mountLangSwitcher, getLang, t } from '/js/i18n.js';
 import { initQftLattice } from '/js/qft-hero.js';
-import { connectRobinhoodWallet } from '/js/wallet.js';
+import {
+  connectRobinhoodWallet,
+  sendAndConfirmTransaction,
+  rpcRequest,
+  isUserRejection,
+} from '/js/wallet.js';
 import {
   QSFX,
   initQuantumField,
@@ -10,10 +15,18 @@ import {
   runCalibrationIntro,
 } from '/js/fx-engine.js';
 import {
+  WOTS_PARAMS,
+  CONTRACT_SELECTORS,
   generate24Words,
-  deriveMerkleWotsPreview,
+  deriveMerkleWotsTree,
+  predictAccountCreate2,
+  encodeCreateAccountCalldata,
+  verifyPredictAccountOnChain,
+  padAddressToBytes32Hex,
   createSignedSampleCertificate,
   verifyCertificateObject,
+  signMessageWotsDemo,
+  verifyWotsAndMerkleWithTrace,
 } from '/js/wots-browser.js';
 
 const $ = (s) => document.querySelector(s);
@@ -151,7 +164,7 @@ initScrollAndTilt();
     {
       title: 'PostShorAccount.sol',
       lines: [
-        ['t-dim', '// 151 lines · Solidity 0.8.24 · zero owner · zero admin withdraw · zero proxy'],
+        ['t-dim', '// 150 lines · Solidity 0.8.24 · zero owner · zero admin withdraw · zero proxy'],
         ['t-acc', 'function execute(address target, uint256 value, bytes calldata data,'],
         ['t-acc', '    bytes32[67] calldata wotsSig, bytes32[] calldata merkleProof) external'],
         ['', '  uint32 leafIdx = nextLeafIndex;'],
@@ -437,11 +450,11 @@ $$('.th-tab').forEach((b) => b.addEventListener('click', () => { QSFX.tick(); re
 
 // Interactive 5-Medallion Reductions Rail synced to Step Detail + Annotated Sheet + QFT Astrolabe
 const STEP_META = [
-  { tKey: 'step1_t', dKey: 'step1_d', bullets: ['Reads eth_getTransactionCount on Robinhood Chain (4663)', 'Zero wallet signature needed for inspection', 'Identifies permanent secp256k1 ecrecover exposure'] },
+  { tKey: 'step1_t', dKey: 'step1_d', bullets: ['Reads eth_getTransactionCount on Robinhood Chain (4663)', 'Zero wallet signature needed for inspection', 'Distinguishes unexposed Keccak hashes from nonce > 0 secp256k1 exposure'] },
   { tKey: 'step2_t', dKey: 'step2_d', bullets: ['Enumerates ETH, NVDA, SPY, TSLA, WETH, and USDG balances', 'Checks live ERC-20 allowances on SwapRouter02 and Pons Factory', 'Computes exact step count before touching a single token'] },
-  { tKey: 'step3_t', dKey: 'step3_d', bullets: ['24-word seed stays strictly inside local browser memory', 'Builds 1,024 one-time Winternitz leaves (height h = 10)', 'On-chain nextLeafIndex blocks accidental key reuse'] },
-  { tKey: 'step4_t', dKey: 'step4_d', bullets: ['Transfers stock tokens into Standalone Merkle-WOTS account', 'Generates exact 0x095ea7b3 approve(spender, 0) revoke calldata', 'Eliminates lingering spender pull access on the old EOA'] },
-  { tKey: 'step5_t', dKey: 'step5_d', bullets: ['Publishes live-checked /cert/<old-address> URL and PNG card', 'Re-queries Robinhood Chain RPC on every visit', 'Flips immediately to RE-EXPOSED if old address is reused'] },
+  { tKey: 'step3_t', dKey: 'step3_d', bullets: ['24-word seed stays strictly inside local browser memory', 'Builds 1,024 one-time 67-chain Keccak-256 WOTS+C leaves (height h = 10)', 'On-chain nextLeafIndex blocks accidental key reuse'] },
+  { tKey: 'step4_t', dKey: 'step4_d', bullets: ['Deploys ownerless PostShorAccount via factory createAccount (CREATE2)', 'Transfers ETH and stock tokens, then sends approve(spender, 0) revokes', 'Eliminates lingering spender pull access on the old EOA'] },
+  { tKey: 'step5_t', dKey: 'step5_d', bullets: ['Submits confirmed txHashes to POST /api/certificates for on-chain RPC check', 'Publishes live-checked /cert/<old-address> URL and PNG card', 'Re-queries Robinhood Chain RPC on every visit'] },
 ];
 
 let activeStep = 0;
@@ -543,17 +556,171 @@ async function loadConfig() {
         if (aiLbl) aiLbl.textContent = 'POST /api/ai/ask · local reference fallback';
       }
     }
+    const factoryAddr = SITE_CFG?.contracts?.accountFactory || '';
+    const hiwChip = $('#hiwStep3Chip');
+    if (hiwChip) {
+      hiwChip.className = factoryAddr ? 'chip ok' : 'chip';
+      hiwChip.textContent = factoryAddr ? 'LIVE' : 'PLANNED';
+    }
+    const boundsMig = $('#boundsMigrationChip');
+    if (boundsMig) {
+      boundsMig.innerHTML = factoryAddr
+        ? `<span class="chip ok">LIVE</span> Factory ${esc(short(factoryAddr, 8, 6))} on chain 4663`
+        : '<span class="chip">PLANNED</span> Factory not deployed yet; source &amp; client pipeline ready';
+    }
+    syncMigrationConnectUI();
   } catch {
     $('#caStatusText').textContent = '(config unavailable)';
   }
 }
 
-// Contextual EIP-6963 Robinhood Chain wallet connection:
+// Contextual EIP-6963 Robinhood Chain wallet connection & Step IV Migration Pipeline:
 // NEVER shown in global nav, scan, /proof, or /cert.
-// Appears ONLY inside #migrateSignStep once a visitor has inspected a scan result and chosen to move assets.
-let connectedWallet = null;
+// Gated strictly by single-source config (contracts.accountFactory) and real scan inspection.
+let connectedWallet = null; // { address, provider }
 let lastScanRecord = null;
 let migrationIntentConfirmed = false;
+let migrationRunning = false;
+let migrationStepsState = [];
+let currentWots = null;
+let currentCert = null;
+
+const uint256Hex = (val) => BigInt(val).toString(16).padStart(64, '0');
+const transferCalldata = (to, amountRaw) =>
+  CONTRACT_SELECTORS.erc20Transfer + pad32(to) + uint256Hex(amountRaw);
+const getFactoryAddress = () => {
+  const af = String(SITE_CFG?.contracts?.accountFactory || '').trim();
+  return /^0x[0-9a-fA-F]{40}$/.test(af) ? af.toLowerCase() : '';
+};
+
+function stepChipClass(status) {
+  if (status === 'CONFIRMED' || status === 'ALREADY DEPLOYED') return 'chip ok';
+  if (status === 'REJECTED' || status === 'FAILED') return 'chip bad';
+  if (status === 'AWAITING WALLET' || status === 'CONFIRMING') return 'chip accent';
+  if (status === 'SKIPPED') return 'chip warn';
+  return 'chip';
+}
+
+function renderMigrationSteps() {
+  const listEl = $('#migrateStepsList');
+  if (!listEl) return;
+  const explorer = SITE_CFG?.network?.explorer || 'https://robinhoodchain.blockscout.com';
+  listEl.innerHTML = migrationStepsState.map((st) => {
+    const txPart = st.txHash
+      ? ` · <a href="${esc(explorer)}/tx/${esc(st.txHash)}" target="_blank" rel="noopener">${esc(short(st.txHash, 8, 6))}</a>`
+      : '';
+    const notePart = st.note ? ` (${esc(st.note)})` : '';
+    return `<div class="spec-row"><span class="spec-k">${esc(st.label)}</span><span class="spec-v"><span class="${stepChipClass(st.status)}">${esc(st.status)}</span>${notePart}${txPart}</span></div>`;
+  }).join('');
+}
+
+function buildMigrationSteps(data, factoryAddr) {
+  const steps = [
+    { id: 'createAccount', kind: 'createAccount', label: '1. Deploy PostShorAccount (CREATE2)', status: 'PENDING', txHash: '', note: short(factoryAddr, 8, 6) },
+  ];
+  let idx = 2;
+  for (const h of data.holdings || []) {
+    const raw = BigInt(h.balanceRaw || '0');
+    if (raw > 0n && h.address) {
+      steps.push({
+        id: `transfer:${h.symbol}`,
+        kind: 'erc20Transfer',
+        tokenAddress: h.address,
+        symbol: h.symbol,
+        balance: h.balance,
+        balanceRaw: raw.toString(),
+        label: `${idx++}. Transfer ${h.balance} ${h.symbol}`,
+        status: 'PENDING',
+        txHash: '',
+        note: '',
+      });
+    }
+  }
+  for (const ap of data.approvals || []) {
+    if (ap.tokenAddress && ap.spender) {
+      steps.push({
+        id: `revoke:${ap.token}:${ap.spender}`,
+        kind: 'erc20Revoke',
+        tokenAddress: ap.tokenAddress,
+        spender: ap.spender,
+        label: `${idx++}. Revoke ${ap.token} on ${ap.spenderLabel || short(ap.spender, 6, 4)}`,
+        status: 'PENDING',
+        txHash: '',
+        note: 'approve(spender, 0)',
+      });
+    }
+  }
+  if (BigInt(data.ethBalanceWei || '0') > 0n || Number(data.ethBalance || 0) > 0) {
+    steps.push({
+      id: 'sweepEth',
+      kind: 'sweepEth',
+      label: `${idx++}. Sweep remaining ETH (gas reserve kept)`,
+      status: 'PENDING',
+      txHash: '',
+      note: `${data.ethBalance} ETH scanned`,
+    });
+  }
+  steps.push({
+    id: 'issueCert',
+    kind: 'issueCert',
+    label: `${idx}. Verify on-chain & issue /cert receipt`,
+    status: 'PENDING',
+    txHash: '',
+    note: 'POST /api/certificates',
+  });
+  return steps;
+}
+
+function syncWotsDestinationPreview() {
+  const metaEl = $('#migrateWotsMeta');
+  const seedBox = $('#migrateSeedBox');
+  const ackWrap = $('#migrateSeedAckWrap');
+  const ackBox = $('#migrateSeedAck');
+  const execBtn = $('#migrateExecuteBtn');
+  if (!metaEl) return;
+
+  const factoryAddr = getFactoryAddress();
+  const oldAddr = connectedWallet?.address || lastScanRecord?.data?.address || '';
+  if (!currentWots || (oldAddr && currentWots.originMigratedFrom !== padAddressToBytes32Hex(oldAddr))) {
+    metaEl.innerHTML = `
+      <div class="spec-row"><span class="spec-k">Destination WOTS+C</span><span class="spec-v"><span class="chip warn">NOT DERIVED YET</span> Click "Derive Keccak-256 WOTS+C Key Tree (h=10)"</span></div>`;
+    if (seedBox) seedBox.hidden = true;
+    if (ackWrap) ackWrap.hidden = true;
+    if (execBtn) execBtn.disabled = true;
+    return;
+  }
+
+  const pred = predictAccountCreate2({
+    factoryAddress: factoryAddr || null,
+    initialRoot: currentWots.merkleRoot,
+    treeHeight: currentWots.treeHeight,
+    originMigratedFrom: currentWots.originMigratedFrom,
+    salt: currentWots.salt,
+  });
+  currentWots.predictedAccount = pred.predictedAccount;
+  currentWots.initCodeHash = pred.initCodeHash;
+
+  metaEl.innerHTML = `
+    <div class="spec-row"><span class="spec-k">Merkle Root (h=${currentWots.treeHeight})</span><span class="spec-v">${esc(currentWots.merkleRoot)}</span></div>
+    <div class="spec-row"><span class="spec-k">CREATE2 Account</span><span class="spec-v">${pred.predictedAccount ? esc(pred.predictedAccount) : 'Factory not configured'}</span></div>
+    <div class="spec-row"><span class="spec-k">Origin Bound</span><span class="spec-v">${esc(short(currentWots.originMigratedFrom, 14, 8))}</span></div>`;
+
+  if (seedBox) {
+    seedBox.hidden = false;
+    seedBox.textContent = `// 24-word WOTS+C recovery seed (kept in browser memory only):\n${currentWots.mnemonic}`;
+  }
+  if (ackWrap) ackWrap.hidden = false;
+
+  const sameWallet = Boolean(
+    connectedWallet &&
+    lastScanRecord &&
+    !lastScanRecord.isSim &&
+    connectedWallet.address === lastScanRecord.data.address.toLowerCase()
+  );
+  if (execBtn) {
+    execBtn.disabled = migrationRunning || !factoryAddr || !sameWallet || !pred.predictedAccount || !(ackBox && ackBox.checked);
+  }
+}
 
 function syncMigrationConnectUI() {
   const card = $('#migrateSignStep');
@@ -563,7 +730,26 @@ function syncMigrationConnectUI() {
   const unlockBtn = $('#migrateUnlockBtn');
   const connBtn = $('#migrateConnectBtn');
   const discBtn = $('#migrateDisconnectBtn');
+  const pipeline = $('#migratePipeline');
+  const scanConnBtn = $('#migrateScanConnectedBtn');
   if (!card) return;
+
+  const factoryAddr = getFactoryAddress();
+
+  // Single-source config rule: if accountFactory is empty, Step IV clearly states migration is not live yet.
+  if (!factoryAddr) {
+    card.classList.remove('ready');
+    if (chip) { chip.className = 'chip warn'; chip.textContent = 'PLANNED · NOT LIVE YET'; }
+    if (summary) {
+      summary.textContent = 'On-chain migration is not live yet (contracts.accountFactory is empty in server config). You can run read-only scans above, inspect approve(spender, 0) calldata, and test local Keccak-256 WOTS+C key derivation below without connecting a wallet.';
+    }
+    if (goScanBtn) goScanBtn.hidden = false;
+    if (unlockBtn) unlockBtn.hidden = true;
+    if (connBtn) connBtn.hidden = true;
+    if (discBtn) discBtn.hidden = true;
+    if (pipeline) pipeline.hidden = true;
+    return;
+  }
 
   if (!lastScanRecord) {
     card.classList.remove('ready');
@@ -573,6 +759,7 @@ function syncMigrationConnectUI() {
     if (unlockBtn) unlockBtn.hidden = true;
     if (connBtn) connBtn.hidden = true;
     if (discBtn) discBtn.hidden = true;
+    if (pipeline) pipeline.hidden = true;
     return;
   }
 
@@ -582,8 +769,19 @@ function syncMigrationConnectUI() {
   const scopeTag = isSim ? 'SIMULATION SPECIMEN' : `BLOCK #${data.blockNumber}`;
 
   if (goScanBtn) goScanBtn.hidden = true;
+  if (isSim) {
+    card.classList.remove('ready');
+    if (chip) { chip.className = 'chip warn'; chip.textContent = 'SIMULATION ONLY'; }
+    if (summary) summary.textContent = 'Loaded simulation specimen. Enter and scan a real Robinhood Chain (4663) 0x address above before connecting a wallet for live migration.';
+    if (unlockBtn) unlockBtn.hidden = true;
+    if (connBtn) connBtn.hidden = true;
+    if (discBtn) discBtn.hidden = true;
+    if (pipeline) pipeline.hidden = true;
+    return;
+  }
+
   if (summary) {
-    summary.textContent = `Scanned ${short(data.address, 10, 8)} (${scopeTag}): ${moveCount} asset transfer(s) + ${revCount} approve(spender, 0) revocation(s). Each action prompts its own confirmation.`;
+    summary.textContent = `Scanned ${short(data.address, 10, 8)} (${scopeTag}): ${moveCount} asset transfer(s) + ${revCount} approve(spender, 0) revocation(s) via factory ${short(factoryAddr, 8, 6)}. Each step prompts its own wallet confirmation.`;
   }
 
   if (!migrationIntentConfirmed) {
@@ -592,6 +790,7 @@ function syncMigrationConnectUI() {
     if (unlockBtn) unlockBtn.hidden = false;
     if (connBtn) connBtn.hidden = true;
     if (discBtn) discBtn.hidden = true;
+    if (pipeline) pipeline.hidden = true;
     return;
   }
 
@@ -600,29 +799,263 @@ function syncMigrationConnectUI() {
   if (connBtn) {
     connBtn.hidden = false;
     connBtn.textContent = connectedWallet
-      ? `${t('mig_signer_ready')} (${short(connectedWallet, 6, 4)})`
+      ? `${t('mig_signer_ready')} (${short(connectedWallet.address, 6, 4)})`
       : t('mig_connect_btn');
   }
   if (discBtn) discBtn.hidden = !connectedWallet;
+
+  if (!connectedWallet) {
+    if (chip) { chip.className = 'chip accent'; chip.textContent = t('mig_sign_ready'); }
+    if (pipeline) pipeline.hidden = true;
+    return;
+  }
+
+  const sameWallet = connectedWallet.address === data.address.toLowerCase();
   if (chip) {
-    if (connectedWallet) {
-      chip.className = 'chip ok';
-      chip.textContent = `SIGNER CONNECTED · ${short(connectedWallet, 6, 4)}`;
-    } else {
-      chip.className = 'chip accent';
-      chip.textContent = t('mig_sign_ready');
+    chip.className = sameWallet ? 'chip ok' : 'chip warn';
+    chip.textContent = sameWallet
+      ? `SIGNER CONNECTED · ${short(connectedWallet.address, 6, 4)}`
+      : `ADDRESS MISMATCH · CONNECTED ${short(connectedWallet.address, 6, 4)}`;
+  }
+  if (scanConnBtn) scanConnBtn.hidden = sameWallet;
+  if (pipeline) {
+    pipeline.hidden = false;
+    migrationStepsState = buildMigrationSteps(data, factoryAddr);
+    renderMigrationSteps();
+    syncWotsDestinationPreview();
+    if ($('#migrateRunStatus')) {
+      $('#migrateRunStatus').textContent = sameWallet
+        ? 'Derive your WOTS+C tree, confirm seed backup, then execute steps one by one.'
+        : `Connected wallet (${short(connectedWallet.address, 6, 4)}) differs from scanned address (${short(data.address, 6, 4)}). Scan the connected wallet first.`;
     }
   }
 }
 
 async function connectForMigration() {
+  if (!getFactoryAddress()) {
+    toast('Migration is not live yet (accountFactory not configured).');
+    return;
+  }
   try {
     const w = await connectRobinhoodWallet();
-    connectedWallet = w.address;
+    connectedWallet = { address: w.address, provider: w.provider };
     syncMigrationConnectUI();
-    toast('Migration signer connected: ' + short(connectedWallet, 6, 4));
+    toast('Migration signer connected on Robinhood Chain (4663): ' + short(connectedWallet.address, 6, 4));
   } catch (e) {
     toast(e.message || 'Wallet connection cancelled');
+  }
+}
+
+async function deriveMigrationWots() {
+  const btn = $('#migrateDeriveWotsBtn');
+  const statusEl = $('#migrateRunStatus');
+  const originAddr = connectedWallet?.address || lastScanRecord?.data?.address || null;
+  const factoryAddr = getFactoryAddress();
+  if (btn) btn.disabled = true;
+  if (statusEl) statusEl.textContent = 'Deriving 1,024 leaves x 67 Keccak-256 chains locally...';
+  try {
+    const words = generate24Words();
+    currentWots = await deriveMerkleWotsTree(words, {
+      treeHeight: WOTS_PARAMS.DEFAULT_TREE_HEIGHT,
+      factoryAddress: factoryAddr || null,
+      originMigratedFrom: originAddr,
+      onProgress: (done, total) => {
+        if (statusEl) statusEl.textContent = `Deriving Keccak-256 WOTS+C keys: ${done} / ${total} leaves...`;
+      },
+    });
+    syncWotsDestinationPreview();
+    if (statusEl) statusEl.textContent = `Derived 1,024-leaf Keccak-256 WOTS+C tree in ${currentWots.durationMs}ms. Back up your 24 words before executing.`;
+    toast('Keccak-256 WOTS+C tree ready');
+  } catch (e) {
+    if (statusEl) statusEl.textContent = e.message || 'Failed to derive WOTS+C tree';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function runMigrationPipeline() {
+  const factoryAddr = getFactoryAddress();
+  const statusEl = $('#migrateRunStatus');
+  const execBtn = $('#migrateExecuteBtn');
+  if (!factoryAddr || !connectedWallet || !lastScanRecord || lastScanRecord.isSim || !currentWots) {
+    return;
+  }
+  const { provider, address: oldAddress } = connectedWallet;
+  if (oldAddress !== lastScanRecord.data.address.toLowerCase()) {
+    toast('Scan the connected wallet address first.');
+    return;
+  }
+  if (!migrationStepsState.length) {
+    migrationStepsState = buildMigrationSteps(lastScanRecord.data, factoryAddr);
+  }
+
+  migrationRunning = true;
+  if (execBtn) execBtn.disabled = true;
+  const confirmedTxHashes = [];
+
+  try {
+    // Verify factory predictAccount matches our local CREATE2 address before sending any tx
+    if (statusEl) statusEl.textContent = 'Verifying CREATE2 address against PostShorAccountFactory.predictAccount...';
+    const destinationAccount = await verifyPredictAccountOnChain(provider, factoryAddr, {
+      initialRoot: currentWots.merkleRoot,
+      treeHeight: currentWots.treeHeight,
+      originMigratedFrom: currentWots.originMigratedFrom,
+      salt: currentWots.salt,
+    });
+
+    for (const step of migrationStepsState) {
+      if (step.kind === 'createAccount') {
+        const existingCode = await rpcRequest(provider, 'eth_getCode', [destinationAccount, 'latest']);
+        if (existingCode && existingCode !== '0x') {
+          step.status = 'ALREADY DEPLOYED';
+          step.note = short(destinationAccount, 8, 6);
+          renderMigrationSteps();
+          continue;
+        }
+        step.status = 'AWAITING WALLET';
+        renderMigrationSteps();
+        const dataHex = encodeCreateAccountCalldata({
+          initialRoot: currentWots.merkleRoot,
+          treeHeight: currentWots.treeHeight,
+          originMigratedFrom: currentWots.originMigratedFrom,
+          salt: currentWots.salt,
+        });
+        const { txHash } = await sendAndConfirmTransaction(
+          provider,
+          { from: oldAddress, to: factoryAddr, data: dataHex },
+          {
+            onSent: (h) => {
+              step.txHash = h;
+              step.status = 'CONFIRMING';
+              renderMigrationSteps();
+            },
+          }
+        );
+        confirmedTxHashes.push(txHash);
+        step.status = 'CONFIRMED';
+        step.note = short(destinationAccount, 8, 6);
+        renderMigrationSteps();
+      } else if (step.kind === 'erc20Transfer') {
+        step.status = 'AWAITING WALLET';
+        renderMigrationSteps();
+        const { txHash } = await sendAndConfirmTransaction(
+          provider,
+          { from: oldAddress, to: step.tokenAddress, data: transferCalldata(destinationAccount, step.balanceRaw) },
+          {
+            onSent: (h) => {
+              step.txHash = h;
+              step.status = 'CONFIRMING';
+              renderMigrationSteps();
+            },
+          }
+        );
+        confirmedTxHashes.push(txHash);
+        step.status = 'CONFIRMED';
+        renderMigrationSteps();
+      } else if (step.kind === 'erc20Revoke') {
+        step.status = 'AWAITING WALLET';
+        renderMigrationSteps();
+        const { txHash } = await sendAndConfirmTransaction(
+          provider,
+          { from: oldAddress, to: step.tokenAddress, data: revokeCalldata(step.spender) },
+          {
+            onSent: (h) => {
+              step.txHash = h;
+              step.status = 'CONFIRMING';
+              renderMigrationSteps();
+            },
+          }
+        );
+        confirmedTxHashes.push(txHash);
+        step.status = 'CONFIRMED';
+        renderMigrationSteps();
+      } else if (step.kind === 'sweepEth') {
+        const [balHex, gasPriceHex] = await Promise.all([
+          rpcRequest(provider, 'eth_getBalance', [oldAddress, 'latest']),
+          rpcRequest(provider, 'eth_gasPrice', []),
+        ]);
+        const balWei = BigInt(balHex || '0x0');
+        const gasPrice = BigInt(gasPriceHex || '0x0');
+        let estGas = 35000n;
+        try {
+          const estHex = await rpcRequest(provider, 'eth_estimateGas', [{ from: oldAddress, to: destinationAccount, value: '0x1' }]);
+          estGas = BigInt(estHex || '0x88b8');
+        } catch {}
+        const reserveWei = (estGas * gasPrice * 12n) / 10n;
+        const sendWei = balWei > reserveWei ? balWei - reserveWei : 0n;
+        if (sendWei <= 0n) {
+          step.status = 'SKIPPED';
+          step.note = 'balance below gas reserve';
+          renderMigrationSteps();
+          continue;
+        }
+        step.status = 'AWAITING WALLET';
+        renderMigrationSteps();
+        const { txHash } = await sendAndConfirmTransaction(
+          provider,
+          { from: oldAddress, to: destinationAccount, value: '0x' + sendWei.toString(16) },
+          {
+            onSent: (h) => {
+              step.txHash = h;
+              step.status = 'CONFIRMING';
+              renderMigrationSteps();
+            },
+          }
+        );
+        confirmedTxHashes.push(txHash);
+        step.status = 'CONFIRMED';
+        renderMigrationSteps();
+      } else if (step.kind === 'issueCert') {
+        if (confirmedTxHashes.length === 0) {
+          step.status = 'SKIPPED';
+          step.note = 'no new tx hashes confirmed';
+          renderMigrationSteps();
+          continue;
+        }
+        step.status = 'CONFIRMING';
+        renderMigrationSteps();
+        const resp = await fetch('/api/certificates', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            oldAddress,
+            destinationAccount,
+            merkleRoot: currentWots.merkleRoot,
+            mode: 'LIVE',
+            txHashes: confirmedTxHashes,
+          }),
+        });
+        const certJson = await resp.json();
+        if (!resp.ok) {
+          throw new Error(certJson.error || `Certificate endpoint failed (HTTP ${resp.status})`);
+        }
+        step.status = 'CONFIRMED';
+        step.note = certJson.id;
+        renderMigrationSteps();
+        if (statusEl) {
+          statusEl.innerHTML = `Migration complete. Verified certificate <strong>${esc(certJson.id)}</strong> issued: <a href="/cert/${esc(oldAddress)}">Open /cert/${esc(short(oldAddress, 8, 6))}</a>`;
+        }
+        loadHeroReceipt();
+        runLiveScan(oldAddress);
+      }
+    }
+  } catch (err) {
+    const rejected = isUserRejection(err);
+    const active = migrationStepsState.find((s) => s.status === 'AWAITING WALLET' || s.status === 'CONFIRMING');
+    if (active) {
+      active.status = rejected ? 'REJECTED' : 'FAILED';
+      active.note = err.message ? err.message.slice(0, 72) : '';
+      renderMigrationSteps();
+    }
+    if (statusEl) {
+      statusEl.textContent = rejected
+        ? 'Stopped cleanly: wallet confirmation was rejected. Any earlier confirmed transactions remain on-chain.'
+        : `Stopped cleanly: ${err.message || 'Migration step failed'}`;
+    }
+    toast(rejected ? 'Transaction rejected - migration stopped cleanly' : (err.message || 'Migration stopped'));
+  } finally {
+    migrationRunning = false;
+    syncWotsDestinationPreview();
   }
 }
 
@@ -643,6 +1076,21 @@ if (migDisconnectBtn) {
     connectedWallet = null;
     syncMigrationConnectUI();
     toast('Wallet disconnected');
+  });
+}
+const migDeriveBtn = $('#migrateDeriveWotsBtn');
+if (migDeriveBtn) migDeriveBtn.addEventListener('click', deriveMigrationWots);
+const migSeedAck = $('#migrateSeedAck');
+if (migSeedAck) migSeedAck.addEventListener('change', syncWotsDestinationPreview);
+const migExecuteBtn = $('#migrateExecuteBtn');
+if (migExecuteBtn) migExecuteBtn.addEventListener('click', runMigrationPipeline);
+const migScanConnBtn = $('#migrateScanConnectedBtn');
+if (migScanConnBtn) {
+  migScanConnBtn.addEventListener('click', () => {
+    if (connectedWallet?.address) {
+      $('#scanInput').value = connectedWallet.address;
+      runLiveScan(connectedWallet.address);
+    }
   });
 }
 syncMigrationConnectUI();
@@ -710,7 +1158,7 @@ function renderScanPanel(data, isSim = false) {
       <div class="spec-row"><span class="spec-k">Source</span><span class="spec-v">${isSim ? 'SIMULATION specimen (illustrative only)' : `Robinhood Chain (4663) · block #${data.blockNumber} · ${data.checkedAt}`}</span></div>
     </div>
     <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn sm primary" id="proceedMigrateBtn" type="button">Choose to move assets</button>
+      <button class="btn sm primary" id="proceedMigrateBtn" type="button">${getFactoryAddress() ? 'Choose to move assets' : 'Inspect migration plan'}</button>
       <a class="btn sm" href="/cert/${esc(data.address)}">Open Live Certificate</a>
     </div>`;
 
@@ -952,63 +1400,198 @@ async function loadHeroReceipt() {
   } catch {}
 }
 
-// Browser-Local Merkle-WOTS Lab + 1-byte Tamper Verifier
-let currentWots = null;
-let currentCert = null;
-
-$('#labGenBtn').addEventListener('click', async () => {
-  const words = generate24Words();
-  currentWots = await deriveMerkleWotsPreview(words, 10);
-  if (qft) { qft.setMode('retired'); updateQftCaption(); }
-  $('#labWotsOut').textContent = [
-    '// Derived strictly in browser memory (WebCrypto SHA-256)',
-    `treeHeight:       ${currentWots.treeHeight} (${currentWots.totalKeys} one-time keys)`,
+// Browser-Local Keccak-256 Merkle-WOTS+C Lab + 1-byte Tamper Verifier
+function formatLabOutput(wots) {
+  return [
+    `// Derived strictly in browser memory (Keccak-256 WOTS+C, ${wots.params.TOTAL_CHAINS} chains, W=${wots.params.W})`,
+    `treeHeight:       ${wots.treeHeight} (${wots.totalKeys} one-time keys, ${wots.durationMs}ms)`,
     `nextLeafIndex:    0 (enforced on-chain by PostShorAccount.sol)`,
-    `merkleRoot:       ${currentWots.merkleRoot}`,
-    `predictedAccount: ${currentWots.predictedAccount}`,
-    `leaf[0] pubHash:  ${currentWots.leaf0PubHash}`,
+    `merkleRoot:       ${wots.merkleRoot}`,
+    `initCodeHash:     ${wots.initCodeHash}`,
+    `predictedAccount: ${wots.predictedAccount || '(pending PostShorAccountFactory deployment - do NOT send funds)'}`,
+    `leaf[0] pubHash:  ${wots.leaf0PubHash}`,
     '',
     '// ERC-20 approve(SwapRouter02, 0) revoke calldata:',
     revokeCalldata('0xcaf681a66d020601342297493863e78c959e5cb2'),
     '',
     '// 24-word recovery seed (local only, never transmitted):',
-    currentWots.mnemonic,
+    wots.mnemonic,
   ].join('\n');
-  animateSwap($('#labWotsOut'));
-  toast('Merkle-WOTS tree derived in browser');
-});
+}
+
+async function runLabDerive() {
+  const words = generate24Words();
+  const originAddr = connectedWallet?.address || lastScanRecord?.data?.address || null;
+  const factoryAddr = getFactoryAddress() || null;
+  const genBtn = $('#labGenBtn');
+  if (genBtn) genBtn.disabled = true;
+  $('#labWotsOut').textContent = 'Deriving 1,024 leaves x 67 Keccak-256 chains locally in browser memory...';
+  try {
+    currentWots = await deriveMerkleWotsTree(words, {
+      treeHeight: WOTS_PARAMS.DEFAULT_TREE_HEIGHT,
+      factoryAddress: factoryAddr,
+      originMigratedFrom: originAddr,
+      onProgress: (done, total) => {
+        $('#labWotsOut').textContent = `Deriving Keccak-256 WOTS+C tree locally: ${done} / ${total} leaves...`;
+      },
+    });
+    if (qft) { qft.setMode('retired'); updateQftCaption(); }
+    $('#labWotsOut').textContent = formatLabOutput(currentWots);
+    animateSwap($('#labWotsOut'));
+    syncWotsDestinationPreview();
+    toast(`Keccak-256 Merkle-WOTS+C tree derived (${currentWots.totalKeys} keys)`);
+  } finally {
+    if (genBtn) genBtn.disabled = false;
+  }
+}
+
+$('#labGenBtn').addEventListener('click', runLabDerive);
 
 $('#labSignBtn').addEventListener('click', async () => {
   if (!currentWots) {
-    const words = generate24Words();
-    currentWots = await deriveMerkleWotsPreview(words, 10);
+    await runLabDerive();
   }
   const addr = /^0x[0-9a-fA-F]{40}$/.test($('#scanInput').value.trim())
     ? $('#scanInput').value.trim()
     : '0x71c94f82e3b6a0124d58c901f23ab4567890abcd';
   currentCert = await createSignedSampleCertificate(addr, currentWots);
   const v = await verifyCertificateObject(currentCert);
-  $('#labCertOut').textContent = JSON.stringify(currentCert, null, 2);
+  const displayCert = {
+    ...currentCert,
+    wotsSig: `[67 x bytes32 Keccak-256 chains, leaf 0, sig[0]=${currentCert.wotsSig[0].slice(0, 14)}...]`,
+    merkleProof: `[10 sibling hashes, proof[0]=${currentCert.merkleProof[0].slice(0, 14)}...]`,
+  };
+  $('#labCertOut').textContent = JSON.stringify(displayCert, null, 2);
   $('#labVerifyChip').className = v.ok ? 'chip ok' : 'chip bad';
-  $('#labVerifyChip').textContent = v.ok ? 'VERIFIED · CANONICAL DIGEST OK' : 'TAMPERED';
+  $('#labVerifyChip').textContent = v.ok ? 'VERIFIED · WOTS+C LEAF 0 + MERKLE OK' : 'TAMPERED';
   $('#labCertLink').href = '/cert/' + addr;
   animateSwap($('#labCertOut'));
-  toast('Sample Scan Proof signed and verified');
+  toast('Sample Scan Proof signed with WOTS+C leaf 0 and verified');
 });
 
 $('#labTamperBtn').addEventListener('click', async () => {
   if (!currentCert) {
-    $('#labSignBtn').click();
-    await new Promise((r) => setTimeout(r, 120));
+    await $('#labSignBtn').click();
   }
   const tampered = { ...currentCert, revokedApprovals: (currentCert.revokedApprovals || 0) + 1 };
   const v = await verifyCertificateObject(tampered);
-  $('#labCertOut').textContent = JSON.stringify(tampered, null, 2) + '\n\n// VERIFICATION RESULT:\n// ' + v.reason;
+  const displayTampered = {
+    ...tampered,
+    wotsSig: `[67 x bytes32 Keccak-256 chains, leaf 0, sig[0]=${tampered.wotsSig[0].slice(0, 14)}...]`,
+    merkleProof: `[10 sibling hashes, proof[0]=${tampered.merkleProof[0].slice(0, 14)}...]`,
+  };
+  $('#labCertOut').textContent = JSON.stringify(displayTampered, null, 2) + '\n\n// VERIFICATION RESULT:\n// ' + v.reason;
   $('#labVerifyChip').className = 'chip bad';
   $('#labVerifyChip').textContent = 'TAMPERED · REJECTED';
   animateSwap($('#labCertOut'));
   toast('1 byte mutated -> verification rejected');
 });
+
+// WOTS Lab Micro-Interaction: "Sign a test message" with raw signature bytes + contract math trace
+let currentMsgDemo = null;
+
+function formatMsgSigBytes(demo) {
+  const bc = demo.verification.byteCounts;
+  const sigLines = demo.wotsSig.map((w, i) => `sig[${String(i).padStart(2, '0')}]   ${w}`);
+  const proofLines = demo.merkleProof.map((p, i) => `proof[${i}]  ${p}`);
+  return [
+    `// LOCAL TEST SEED DEMO · LEAF ${demo.leafIdx} · ZERO FUNDS MOVED`,
+    `messageUTF8 (${demo.messageByteLength} B): ${JSON.stringify(demo.message)}`,
+    `keccak256(msg):   ${demo.digest}`,
+    `signatureSize:    ${bc.wotsSigBytes} B (67 x 32 B) + ${bc.merkleProofBytes} B (10 x 32 B Merkle) = ${bc.totalBytes} B`,
+    '',
+    '// RAW WOTS+C SIGNATURE (67 x bytes32):',
+    ...sigLines,
+    '',
+    '// MERKLE AUTHENTICATION PATH (10 x bytes32):',
+    ...proofLines,
+  ].join('\n');
+}
+
+function formatMsgTrace(demo, v) {
+  const sampleLines = (v.chainSamples || []).map(
+    (s) => `  chain[${String(s.chainIdx).padStart(2, '0')}] (${s.kind}) nibble=${s.nibble.toString(16)} steps=${String(s.stepsRun).padStart(2, ' ')} sig=${s.sigWord.slice(0, 14)}... -> pk=${s.recoveredPkWord.slice(0, 14)}...`
+  );
+  const merkleLines = (v.merkleSteps || []).map(
+    (m) => `  h=${m.level} idx=${String(m.indexAtLevel).padStart(4, ' ')} side=${m.side.padEnd(5, ' ')} sib=${m.sibling.slice(0, 14)}... -> node=${m.parentHash.slice(0, 14)}...`
+  );
+  return [
+    `1. DIGEST -> 64 NIBBLES:  ${v.digest}`,
+    `   first 16 nibbles:      [${v.messageNibbles.slice(0, 16).map((n) => n.toString(16)).join(' ')} ...]`,
+    `2. CHECKSUM ARITHMETIC:   sum(15 - d_i) = ${v.checksum} -> 3 nibbles [${v.checksumNibbles.map((n) => n.toString(16)).join(', ')}]`,
+    `3. CHAIN COMPLETIONS:     ${v.totalChainStepsRun} Keccak-256 hashes run across 67 chains (sample below):`,
+    ...sampleLines,
+    `4. RECOVERED LEAF HASH:   ${v.recoveredLeafHash}`,
+    `5. MERKLE TREE FOLD (10 levels):`,
+    ...merkleLines,
+    `6. ROOT CHECK:`,
+    `   expectedRoot:          ${v.expectedRoot}`,
+    `   computedRoot:          ${v.computedRoot}`,
+    `   verdict:               ${v.ok ? 'PASS (matches derived Merkle root)' : 'FAIL (' + v.reason + ')'}`,
+  ].join('\n');
+}
+
+function renderMsgDemo(demo, v) {
+  $('#labMsgSigOut').textContent = formatMsgSigBytes(demo);
+  $('#labMsgTraceOut').textContent = formatMsgTrace(demo, v);
+  const chip = $('#labMsgVerifyChip');
+  if (chip) {
+    chip.className = v.ok ? 'chip ok' : 'chip bad';
+    chip.textContent = v.ok ? t('lm_ok') : t('lm_fail');
+  }
+  if ($('#labMsgTamperBtn')) $('#labMsgTamperBtn').disabled = false;
+  if ($('#labMsgCopyBtn')) $('#labMsgCopyBtn').disabled = false;
+}
+
+const labMsgSignBtn = $('#labMsgSignBtn');
+if (labMsgSignBtn) {
+  labMsgSignBtn.addEventListener('click', async () => {
+    const msg = $('#labMsgInput')?.value ?? '';
+    if (!currentWots) {
+      await runLabDerive();
+    }
+    currentMsgDemo = signMessageWotsDemo(currentWots.mnemonic, currentWots.levels, msg, 0);
+    renderMsgDemo(currentMsgDemo, currentMsgDemo.verification);
+    animateSwap($('#labMsgSigOut'));
+    animateSwap($('#labMsgTraceOut'));
+    toast('Signed test message with WOTS+C leaf 0 and verified');
+  });
+}
+
+const labMsgTamperBtn = $('#labMsgTamperBtn');
+if (labMsgTamperBtn) {
+  labMsgTamperBtn.addEventListener('click', () => {
+    if (!currentMsgDemo || !currentWots) return;
+    const tamperedSig = [...currentMsgDemo.wotsSig];
+    const lastChar = tamperedSig[0].slice(-1);
+    tamperedSig[0] = tamperedSig[0].slice(0, -1) + (lastChar === '0' ? '1' : '0');
+    const tamperedTrace = verifyWotsAndMerkleWithTrace(
+      currentWots.merkleRoot,
+      currentMsgDemo.digest,
+      currentMsgDemo.leafIdx,
+      tamperedSig,
+      currentMsgDemo.merkleProof
+    );
+    renderMsgDemo({ ...currentMsgDemo, wotsSig: tamperedSig }, tamperedTrace);
+    animateSwap($('#labMsgTraceOut'));
+    toast('Signature byte flipped -> root verification rejected');
+  });
+}
+
+const labMsgCopyBtn = $('#labMsgCopyBtn');
+if (labMsgCopyBtn) {
+  labMsgCopyBtn.addEventListener('click', () => {
+    if (!currentMsgDemo) return;
+    copyText(JSON.stringify({
+      demo: 'LOCAL_TEST_SEED_LEAF_0',
+      message: currentMsgDemo.message,
+      digest: currentMsgDemo.digest,
+      merkleRoot: currentWots?.merkleRoot || '',
+      wotsSig: currentMsgDemo.wotsSig,
+      merkleProof: currentMsgDemo.merkleProof,
+    }, null, 2));
+  });
+}
 
 // Meridian Canary Live RPC Read + 10-line Self-Check
 const CANARY_CHECK_CMD = `node -e 'const c=require("crypto"),P=0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2Fn,E=(P+1n)/4n;const mp=(b,e,m)=>{let r=1n;b%=m;while(e>0n){if(e&1n)r=r*b%m;e>>=1n;b=b*b%m}return r};const x=BigInt("0x"+c.createHash("sha256").update("POSTSHOR-CANARY-V1-ROBINHOOD-4663:0").digest("hex")),rhs=(mp(x,3n,P)+7n)%P,y=mp(rhs,E,P);console.log({x:"0x"+x.toString(16).padStart(64,"0"),onCurve:y*y%P===rhs})'`;
@@ -1022,7 +1605,9 @@ async function loadCanary() {
     if (c.state === 'live') {
       $('#canaryStateChip').className = c.status === 'UNTOUCHED' ? 'chip ok' : 'chip bad';
       $('#canaryStateChip').textContent = `LIVE · ${c.status} · DAY ${c.daysUntouched}`;
-      $('#canaryBal').textContent = `${c.balanceEth} ETH (block #${c.blockNumber} · ${c.checkedAt})`;
+      $('#canaryBal').textContent = c.balanceEth === '0'
+        ? `0 ETH (unfunded) · block #${c.blockNumber} · ${c.checkedAt}`
+        : `${c.balanceEth} ETH (block #${c.blockNumber} · ${c.checkedAt})`;
       $('#canaryNonce').textContent = `${c.outgoingTxCount} outgoing tx · ${c.status}`;
     } else {
       $('#canaryStateChip').className = 'chip warn';

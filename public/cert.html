@@ -58,6 +58,7 @@
             <div class="spec-row"><span class="spec-k">Outgoing Tx / ECDSA PubKey</span><span class="spec-v" id="cTx">...</span></div>
             <div class="spec-row"><span class="spec-k">Tracked Balances</span><span class="spec-v" id="cBal">...</span></div>
             <div class="spec-row"><span class="spec-k">Tracked Live Approvals</span><span class="spec-v" id="cApp">...</span></div>
+            <div class="spec-row" id="cMigRow" hidden><span class="spec-k">Verified Migration Cert</span><span class="spec-v" id="cMig">...</span></div>
             <div class="spec-row"><span class="spec-k">Checked At</span><span class="spec-v" id="cAt">...</span></div>
           </div>
 
@@ -65,6 +66,39 @@
             <p class="eyebrow" style="margin-bottom:8px" data-i18n="cert_canvas_kicker">CLIENT-RENDERED SHARE CARD (CANVAS PNG)</p>
             <canvas id="shareCanvas" width="1200" height="630" style="width:100%;max-width:760px;border:1px solid rgba(18,24,34,0.2);border-radius:4px;display:block"></canvas>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <div class="verify-panel" id="selfVerifyPanel">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">
+            <p class="eyebrow" style="margin:0" data-i18n="cv_kicker">ZERO SERVER TRUST · CLIENT-SIDE VERIFICATION</p>
+            <span class="chip" id="cvStatusChip" data-i18n="cv_await">READY TO CHECK</span>
+          </div>
+          <h2 style="font-family:var(--disp);font-weight:600;margin:0 0 8px" data-i18n="cv_title">Verify it yourself in your browser</h2>
+          <p style="color:var(--mute);margin:0 0 18px;max-width:70ch" data-i18n="cv_sub">Your browser checks the certificate's Ed25519 signature locally with WebCrypto and re-reads the migration transactions directly from the public Robinhood Chain RPC (existence, success status, and sender match).</p>
+
+          <p class="mono-dim" id="cvNoCertNotice" style="margin:0 0 14px" hidden></p>
+
+          <div class="verify-inputs">
+            <div>
+              <label for="verifyPubKeyInput" class="eyebrow" style="display:block;margin-bottom:6px" data-i18n="cv_pub_lbl">Signer Ed25519 Public Key (SPKI Base64)</label>
+              <input class="input" id="verifyPubKeyInput" type="text" spellcheck="false" autocomplete="off" style="width:100%;font-family:var(--mono);font-size:12px">
+            </div>
+            <div>
+              <label for="verifyCertJsonInput" class="eyebrow" style="display:block;margin-bottom:6px" data-i18n="cv_json_lbl">Signed Migration Certificate JSON</label>
+              <textarea class="input" id="verifyCertJsonInput" rows="6" spellcheck="false" style="width:100%;padding:12px 14px;font-family:var(--mono);font-size:12px;line-height:1.5;min-height:132px;resize:vertical" data-i18n-ph="cv_json_ph" placeholder="Paste a signed migration certificate JSON from POST /api/certificates, or inspect the live address below."></textarea>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+            <button class="btn primary" id="verifyCertBtn" type="button" data-i18n="cv_btn_verify">Verify it yourself</button>
+            <button class="btn" id="verifyAddrRpcBtn" type="button" data-i18n="cv_btn_rpc_addr">Verify address directly on public RPC</button>
+          </div>
+
+          <div class="verify-check-list" id="verifyChecksOut" aria-live="polite"></div>
         </div>
       </div>
     </section>
@@ -78,16 +112,20 @@
   </footer>
 
   <script type="module">
-    import { mountLangSwitcher } from '/js/i18n.js';
+    import { mountLangSwitcher, t } from '/js/i18n.js';
+    import { verifyCertificateClientSide, verifyAddressDirectRpc } from '/js/cert-verify.js';
     mountLangSwitcher('#langSwitcher');
 
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     const pathAddr = location.pathname.replace(/^\/cert\/?/, '').replace(/\/$/, '');
     const addr = /^0x[0-9a-fA-F]{40}$/.test(pathAddr) ? pathAddr.toLowerCase() : '0x9bd1aba9f1c719739da6a73e707d128ecb66510a';
     document.getElementById('cAddr').textContent = addr;
 
     let lastData = null;
+    let publicRpcUrl = 'https://rpc.mainnet.chain.robinhood.com';
+    let expectedChainId = 4663;
 
-    function drawCard(data) {
+    function drawCard(data, priorCert) {
       const cv = document.getElementById('shareCanvas');
       const ctx = cv.getContext('2d');
       ctx.fillStyle = '#050608';
@@ -98,23 +136,27 @@
       ctx.lineWidth = 2;
       ctx.strokeRect(28, 28, 1144, 574);
 
+      const isReexposed = Boolean(priorCert && data.status === 'EXPOSED_EOA');
+
       // Scientific brass / semantic status top rule
-      ctx.fillStyle = data.status === 'EXPOSURE_RETIRED' ? '#67c99f' : data.state === 'degraded' ? '#e09b63' : '#d4b476';
+      ctx.fillStyle = isReexposed ? '#e47b7b' : data.status === 'EXPOSURE_RETIRED' ? '#67c99f' : data.state === 'degraded' ? '#e09b63' : '#d4b476';
       ctx.fillRect(28, 28, 1144, 6);
 
       ctx.fillStyle = '#a9afb9';
       ctx.font = '500 18px "IBM Plex Mono", monospace';
-      ctx.fillText('POSTSHOR · FOCS 1994 · ROBINHOOD CHAIN (4663) CERTIFICATE', 64, 92);
+      ctx.fillText('POSTSHOR · FOCS 1994 · ROBINHOOD CHAIN (4663) EXPOSURE CARD', 64, 92);
 
       ctx.fillStyle = '#f2f0eb';
       ctx.font = '600 50px "Cormorant Garamond", Georgia, serif';
-      const title = data.status === 'EXPOSURE_RETIRED'
-        ? 'Exposure Retired'
-        : data.status === 'UNEXPOSED_EOA'
-          ? 'Unexposed Address'
-          : data.state === 'degraded'
-            ? 'Verification Degraded (RPC Offline)'
-            : 'ECDSA Exposure Active';
+      const title = isReexposed
+        ? 'Re-Exposed After Migration'
+        : data.status === 'EXPOSURE_RETIRED'
+          ? 'Exposure Retired'
+          : data.status === 'UNEXPOSED_EOA'
+            ? 'Unexposed Address'
+            : data.state === 'degraded'
+              ? 'Verification Degraded (RPC Offline)'
+              : 'ECDSA Exposure Active';
       ctx.fillText(title, 64, 168);
 
       ctx.fillStyle = '#d4b476';
@@ -148,11 +190,141 @@
       ctx.fillText('Re-verify live: postshor.xyz/cert/' + addr.slice(0, 14) + '… · Zero owner withdraw · One site. One CA.', 64, 578);
     }
 
+    function renderVerifyChecks(checks, chipClass, chipLabel) {
+      const chip = document.getElementById('cvStatusChip');
+      const out = document.getElementById('verifyChecksOut');
+      if (chip) {
+        chip.className = chipClass;
+        chip.textContent = chipLabel;
+      }
+      if (!out) return;
+      const labelFor = (id) => {
+        if (id === 'schema') return t('cv_chk_schema');
+        if (id === 'signerId') return t('cv_chk_signer');
+        if (id === 'ed25519') return t('cv_chk_ed25519');
+        if (id === 'rpcChain') return t('cv_chk_rpc');
+        if (id === 'directAddr') return t('cv_chk_direct_addr');
+        if (String(id).startsWith('tx:')) return t('cv_chk_tx');
+        return id;
+      };
+      out.innerHTML = checks.map((c) => `
+        <div class="verify-check-item">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <strong>${esc(labelFor(c.id))}</strong>
+            <span class="chip ${c.ok ? 'ok' : c.unsupported ? 'warn' : 'bad'}">${c.ok ? esc(t('cv_pass')) : esc(t('cv_fail'))}</span>
+          </div>
+          <div class="mono-dim" style="margin-top:6px;word-break:break-word">${esc(c.detail)}</div>
+        </div>
+      `).join('');
+    }
+
+    async function runClientCertVerify() {
+      const chip = document.getElementById('cvStatusChip');
+      const pub = document.getElementById('verifyPubKeyInput').value.trim();
+      const rawJson = document.getElementById('verifyCertJsonInput').value.trim();
+      if (!rawJson) {
+        renderVerifyChecks(
+          [{ id: 'schema', ok: false, detail: t('cv_no_cert_note') }],
+          'chip warn',
+          t('cv_no_cert_chip')
+        );
+        return;
+      }
+      let certObj;
+      try {
+        certObj = JSON.parse(rawJson);
+      } catch (err) {
+        renderVerifyChecks(
+          [{ id: 'schema', ok: false, detail: 'Invalid JSON: ' + (err.message || String(err)) }],
+          'chip bad',
+          t('cv_fail')
+        );
+        return;
+      }
+      if (chip) { chip.className = 'chip accent'; chip.textContent = t('cv_running'); }
+      const res = await verifyCertificateClientSide({
+        certObj,
+        spkiB64: pub,
+        rpcUrl: publicRpcUrl,
+        expectedChainId,
+      });
+      renderVerifyChecks(
+        res.checks,
+        res.overallOk ? 'chip ok' : 'chip bad',
+        res.overallOk ? t('cv_all_pass') : t('cv_some_fail')
+      );
+    }
+
+    async function runDirectAddressRpcVerify() {
+      const chip = document.getElementById('cvStatusChip');
+      if (chip) { chip.className = 'chip accent'; chip.textContent = t('cv_running'); }
+      const res = await verifyAddressDirectRpc(publicRpcUrl, expectedChainId, addr);
+      if (!res.rpcReachable) {
+        renderVerifyChecks(
+          [{ id: 'directAddr', ok: false, detail: `Direct browser RPC read failed (${res.reason})` }],
+          'chip bad',
+          t('cv_fail')
+        );
+        return;
+      }
+      const ethStr = (Number(BigInt(res.balanceWei)) / 1e18).toFixed(6).replace(/\.?0+$/, '') || '0';
+      const checks = [
+        {
+          id: 'rpcChain',
+          ok: res.chainMatch,
+          detail: `Direct browser POST to ${publicRpcUrl} returned chainId=${res.chainId}, block #${res.blockNumber}`,
+        },
+        {
+          id: 'directAddr',
+          ok: res.chainMatch,
+          detail: `${res.address} -> ${res.isContract ? 'Contract' : 'EOA'}, txCount=${res.txCount} (${res.pubkeyExposed ? 'secp256k1 Q exposed' : 'not yet revealed'}), balance=${ethStr} ETH`,
+        },
+      ];
+      renderVerifyChecks(checks, res.chainMatch ? 'chip ok' : 'chip warn', res.chainMatch ? t('cv_rpc_ok') : t('cv_some_fail'));
+    }
+
     async function loadCert() {
-      const r = await fetch('/api/scan/' + addr);
-      const d = await r.json();
+      const [scanRes, certsRes, cfgRes] = await Promise.all([
+        fetch('/api/scan/' + addr),
+        fetch('/api/certificates').catch(() => null),
+        fetch('/api/config').catch(() => null),
+      ]);
+      const d = await scanRes.json();
+      const certsData = certsRes && certsRes.ok ? await certsRes.json().catch(() => ({})) : {};
+      const cfgData = cfgRes && cfgRes.ok ? await cfgRes.json().catch(() => ({})) : {};
+      if (cfgData?.network?.rpc) publicRpcUrl = cfgData.network.rpc;
+      if (cfgData?.network?.chainId) expectedChainId = Number(cfgData.network.chainId);
+
+      const pubInput = document.getElementById('verifyPubKeyInput');
+      if (pubInput && !pubInput.value && certsData?.receiptSigner?.pub) {
+        pubInput.value = certsData.receiptSigner.pub;
+      }
+
+      const priorCert = Array.isArray(certsData.certificates)
+        ? certsData.certificates.find((c) => c.oldAddress === addr && c.verifiedOnChain)
+        : null;
+
+      const jsonInput = document.getElementById('verifyCertJsonInput');
+      const noticeEl = document.getElementById('cvNoCertNotice');
+      if (priorCert) {
+        if (jsonInput && !jsonInput.value) jsonInput.value = JSON.stringify(priorCert, null, 2);
+        if (noticeEl) noticeEl.hidden = true;
+      } else if (noticeEl) {
+        noticeEl.hidden = false;
+        noticeEl.textContent = t('cv_no_cert_note');
+      }
+
       lastData = d;
       const chip = document.getElementById('certStatusChip');
+      const migRow = document.getElementById('cMigRow');
+      const migEl = document.getElementById('cMig');
+      if (priorCert) {
+        migRow.hidden = false;
+        migEl.textContent = `${priorCert.id} -> ${priorCert.destinationAccount} (${priorCert.txHashes?.length || 0} confirmed tx)`;
+      } else {
+        migRow.hidden = true;
+      }
+
       if (d.state === 'degraded') {
         chip.className = 'chip warn';
         chip.textContent = 'DEGRADED · RPC UNREACHABLE';
@@ -161,17 +333,25 @@
         document.getElementById('cBal').textContent = 'Unverified offline';
         document.getElementById('cApp').textContent = 'Unverified offline';
       } else {
-        chip.className = d.status === 'EXPOSURE_RETIRED' || d.status === 'UNEXPOSED_EOA' ? 'chip ok' : 'chip warn';
-        chip.textContent = `LIVE · ${d.status.replace(/_/g, ' ')}`;
+        const isReexposed = Boolean(priorCert && d.status === 'EXPOSED_EOA');
+        chip.className = isReexposed ? 'chip bad' : (d.status === 'EXPOSURE_RETIRED' || d.status === 'UNEXPOSED_EOA' ? 'chip ok' : 'chip warn');
+        chip.textContent = isReexposed ? 'LIVE · RE-EXPOSED' : `LIVE · ${d.status.replace(/_/g, ' ')}`;
         document.getElementById('cState').textContent = `LIVE · Robinhood Chain block #${d.blockNumber}`;
         document.getElementById('cTx').textContent = `${d.txCount} tx · ${d.pubkeyExposed ? 'secp256k1 Q revealed' : 'not yet revealed'}`;
         document.getElementById('cBal').textContent = `${d.ethBalance} ETH · ${d.holdings.length ? d.holdings.map(h => h.balance + ' ' + h.symbol).join(', ') : '0 tracked tokens'}`;
         document.getElementById('cApp').textContent = d.approvals.length ? d.approvals.map(a => `${a.token} (${a.allowance})`).join(', ') : '0 active tracked approvals';
       }
       document.getElementById('cAt').textContent = d.checkedAt;
-      drawCard(d);
+      drawCard(d, priorCert);
     }
 
+    window.addEventListener('postshor:lang', () => {
+      const noticeEl = document.getElementById('cvNoCertNotice');
+      if (noticeEl && !noticeEl.hidden) noticeEl.textContent = t('cv_no_cert_note');
+    });
+
+    document.getElementById('verifyCertBtn').onclick = runClientCertVerify;
+    document.getElementById('verifyAddrRpcBtn').onclick = runDirectAddressRpcVerify;
     document.getElementById('certRefreshBtn').onclick = loadCert;
     document.getElementById('copyCertLinkBtn').onclick = () => navigator.clipboard.writeText(location.href).catch(() => {});
     document.getElementById('shareXBtn').href = 'https://x.com/intent/tweet?text=' + encodeURIComponent(`Checking post-quantum exposure on Robinhood Chain via POSTSHOR (${addr.slice(0,10)}…): `) + '&url=' + encodeURIComponent(location.href);

@@ -41,7 +41,7 @@
           <div class="kpi"><b id="kClaims">...</b><span data-i18n="proof_k1">claims live now</span></div>
           <div class="kpi"><b id="kSol">...</b><span data-i18n="proof_k2">lines in PostShorAccount.sol</span></div>
           <div class="kpi"><b id="kCanary">...</b><span data-i18n="proof_k3">Meridian Canary state</span></div>
-          <div class="kpi"><b id="kCerts">...</b><span data-i18n="proof_k4">recorded migration certs</span></div>
+          <div class="kpi" id="kpiCertsWrap" hidden><b id="kCerts">...</b><span data-i18n="proof_k4">recorded migration certs</span></div>
         </div>
       </div>
     </section>
@@ -56,18 +56,50 @@
       </div>
     </section>
 
+    <section class="band" id="anatomy-exhibit">
+      <div class="wrap">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">
+          <p class="eyebrow" style="margin:0" data-i18n="anat_kicker">LIVE EXHIBIT · ANATOMY OF AN EXPOSURE</p>
+          <span class="chip accent" id="anatomyStateChip">READING RPC...</span>
+        </div>
+        <h2 style="font-family:var(--disp);font-weight:600;margin:0 0 8px" data-i18n="anat_title">Anatomy of an exposure: one real scan dissected end-to-end.</h2>
+        <p style="color:var(--mute);margin:0 0 16px;max-width:72ch" data-i18n="anat_sub">Every field below comes strictly from live Robinhood Chain (4663) reads and browser Keccak-256 verification. Unindexed historical fields on the pruned public RPC are marked honestly instead of invented.</p>
+
+        <div class="hero-cmd-bar" style="margin-bottom:12px">
+          <label for="anatomyAddrInput" class="sr" data-i18n="scan_label">Robinhood Chain address</label>
+          <input class="input" id="anatomyAddrInput" type="text" spellcheck="false" autocomplete="off" data-i18n-ph="anat_placeholder" placeholder="0x... inspect any live Robinhood Chain address">
+          <button class="btn primary" id="anatomyRunBtn" type="button" data-i18n="anat_btn_run">Dissect live scan</button>
+          <button class="btn" id="anatomyCanaryBtn" type="button" data-i18n="anat_btn_canary">Load Canary NUMS</button>
+        </div>
+        <p class="mono-dim" id="anatomyRpcNote" style="margin:0 0 14px" data-i18n="anat_rpc_note">Note: Robinhood Chain public RPC is pruned (historical state &amp; address tx index unavailable; Blockscout API is challenge-gated). Default exhibit dissects the live Meridian Canary with real browser Keccak-256 re-derivation.</p>
+
+        <div class="table-wrap">
+          <table class="anatomy-table">
+            <thead>
+              <tr>
+                <th data-i18n="anat_col_field">Field</th>
+                <th data-i18n="anat_col_value">Observed Value</th>
+                <th data-i18n="anat_col_source">Source &amp; Verification</th>
+              </tr>
+            </thead>
+            <tbody id="anatomyRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
     <section class="band">
       <div class="wrap">
         <p class="eyebrow" data-i18n="proof_term_eyebrow">CHECK IT WITHOUT TRUSTING THIS PAGE</p>
         <h2 style="font-family:var(--disp);font-weight:600;margin:0 0 14px" data-i18n="proof_term_h2">Independent terminal verification</h2>
         <pre class="code-pane" id="verifyCommands"># 1. Read the machine-readable proof bundle
-curl -s http://127.0.0.1:3444/proof.json
+curl -s https://postshor.xyz/proof.json
 
 # 2. Reproduce the trustless secp256k1 NUMS Canary point (proves zero private key exists)
 node -e 'const c=require("crypto"),P=0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2Fn,E=(P+1n)/4n;const mp=(b,e,m)=>{let r=1n;b%=m;while(e>0n){if(e&1n)r=r*b%m;e>>=1n;b=b*b%m}return r};const x=BigInt("0x"+c.createHash("sha256").update("POSTSHOR-CANARY-V1-ROBINHOOD-4663:0").digest("hex")),rhs=(mp(x,3n,P)+7n)%P,y=mp(rhs,E,P);console.log({x:"0x"+x.toString(16).padStart(64,"0"),yEven:"0x"+((y&1n)?P-y:y).toString(16).padStart(64,"0"),onCurve:y*y%P===rhs})'
 
 # 3. Inspect the exact Solidity source served by this node
-curl -s http://127.0.0.1:3444/contracts/PostShorAccount.sol | sha256sum</pre>
+curl -s https://postshor.xyz/contracts/PostShorAccount.sol | sha256sum</pre>
       </div>
     </section>
   </main>
@@ -81,7 +113,9 @@ curl -s http://127.0.0.1:3444/contracts/PostShorAccount.sol | sha256sum</pre>
 
   <script type="module">
     import { mountLangSwitcher } from '/js/i18n.js';
+    import { mountAnatomyExhibit } from '/js/anatomy.js';
     mountLangSwitcher('#langSwitcher');
+    mountAnatomyExhibit(document.getElementById('anatomy-exhibit'));
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 
     async function loadProof() {
@@ -90,7 +124,13 @@ curl -s http://127.0.0.1:3444/contracts/PostShorAccount.sol | sha256sum</pre>
       document.getElementById('kClaims').textContent = `${d.summary.liveClaims}/${d.summary.totalClaims}`;
       document.getElementById('kSol').textContent = String(d.summary.contractLines);
       document.getElementById('kCanary').textContent = d.summary.canaryStatus;
-      document.getElementById('kCerts').textContent = String(d.summary.certificatesRecorded);
+      const certsWrap = document.getElementById('kpiCertsWrap');
+      if (d.contracts?.accountFactory || d.summary.certificatesRecorded > 0) {
+        certsWrap.hidden = false;
+        document.getElementById('kCerts').textContent = String(d.summary.certificatesRecorded);
+      } else {
+        certsWrap.hidden = true;
+      }
       document.getElementById('proofMeta').textContent = `CHECKED ${d.checkedAt} · ${d.tookMs} MS · CHAIN ${d.chainId} · SIGNER ${d.receiptSigner.id.slice(0,12)}…`;
 
       const cls = (st) => st === 'LIVE' ? 'ok' : st === 'DEGRADED' ? 'warn' : '';

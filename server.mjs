@@ -48,9 +48,9 @@ const MIME = {
 
 function readConfig() {
   const cfg = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
-  // Ensure an admin hash exists if empty (env ADMIN_PASSWORD; otherwise a random one-time value is generated and logged nowhere — set ADMIN_PASSWORD before first run)
+  // Ensure default local dev admin hash exists if empty (env ADMIN_PASSWORD or local fallback "postshor-admin-1994")
   if (!cfg.admin?.passwordHash) {
-    const pwd = process.env.ADMIN_PASSWORD || crypto.randomBytes(24).toString('hex');
+    const pwd = process.env.ADMIN_PASSWORD || 'postshor-admin-1994';
     const salt = cfg.admin?.salt || crypto.randomBytes(16).toString('hex');
     const hash = crypto.scryptSync(pwd, salt, 64).toString('hex');
     cfg.admin = { salt, passwordHash: hash };
@@ -82,15 +82,21 @@ function getEffectiveAiConfig() {
   };
 }
 
-const DEFAULT_AI_SYSTEM = `You are Shor Oracle, a concise, grounded guide for POSTSHOR on Robinhood Chain (chainId 4663).
+function buildAiSystemPrompt(cfg) {
+  const factoryAddr = cfg?.contracts?.accountFactory;
+  const migrationState = factoryAddr
+    ? `Live on-chain migration is enabled via PostShorAccountFactory (${factoryAddr}) with verified /cert/<address> issuance.`
+    : 'Read-only scanning, approve(spender, 0) calldata preview, and local Keccak-256 WOTS+C key derivation are live; on-chain migration awaits PostShorAccountFactory deployment.';
+  return `You are Shor Oracle, a concise, grounded guide for POSTSHOR on Robinhood Chain (chainId 4663).
 Answer ONLY from these verified site facts and any scan results the visitor shares:
 - Peter W. Shor's 1994 FOCS / 1997 SIAM paper ("Algorithms for Quantum Computation: Discrete Logarithms and Factoring") solves factoring and discrete logarithms via QFT order-finding in O((log N)^3) gates.
-- EVM wallets expose secp256k1 public key Q = d*G permanently on their first outgoing transaction via ecrecover. Roetteler et al. (ASIACRYPT 2017) estimate ~2,330 logical qubits for 256-bit ECDLP.
-- POSTSHOR migrates exposed stock-token wallets (ETH, NVDA, SPY, TSLA, WETH, USDG) into an ownerless 151-line Solidity 0.8.24 Standalone Merkle-WOTS+C account (~73k gas / ~468 B vs ~5.25M gas for ML-DSA-65), revokes lingering ERC-20 allowances via approve(spender, 0) for SwapRouter02 and Pons Factory, and publishes a live-checked /cert/<address> certificate.
+- EVM wallets expose secp256k1 public key Q = d*G permanently on their first outgoing transaction (detected via eth_getTransactionCount > 0). Roetteler et al. (ASIACRYPT 2017) estimate ~2,330 logical qubits for 256-bit ECDLP.
+- PostShorAccount.sol is an ownerless 150-line Solidity 0.8.24 Standalone Merkle-WOTS+C account (~73k gas / ~468 B vs ~5.25M gas for ML-DSA-65) supporting ETH and stock tokens (NVDA, SPY, TSLA, WETH, USDG) plus approve(spender, 0) revocations for SwapRouter02 and Pons Factory. ${migrationState}
 - Meridian Canary v1 is a trustless secp256k1 NUMS point from "POSTSHOR-CANARY-V1-ROBINHOOD-4663:0" (0x9bd1aba9f1c719739da6a73e707d128ecb66510a) with zero private key ever created.
 - Always state limits honestly: PostShorAccount.sol is not yet externally audited; L2 gas payment still uses an ECDSA helper; Q-Day consensus is late 2030s to 2040s; do not claim affiliation with Robinhood Markets, Pons, or Peter W. Shor.
 - Never ask for or accept private keys or seed phrases. Never mention any AI provider, gateway, or model name.
 - Reply in the user's selected language (en, ko, ja, or zh-HK). Never use em dashes.`;
+}
 
 function looksLikeSecretMaterial(text) {
   const s = String(text || '').trim();
@@ -133,12 +139,12 @@ function localOracleFallback(prompt, lang) {
           : 'Before an EVM wallet sends its first outgoing transaction, its secp256k1 public key sits behind a Keccak-256 hash. The moment it broadcasts one signed transaction, ecrecover reveals Q = d*G permanently on-chain. Switch to the Scan Proof tab above and paste any 0x address to check its nonce and active ERC-20 allowances.';
   } else if (/wots|gas|ml-dsa|dilithium|solid|contract|가스|ガス|合約/.test(q)) {
     ans = isKo
-      ? 'PostShorAccount.sol은 151줄의 Solidity 0.8.24 독립형 계정(소유자 없음, 프록시 없음)입니다. 해시 기반 Merkle-WOTS+C 서명은 아벨 군 주기가 없어 쇼어 QFT에 내성을 가지며, 온체인 검증 비용은 약 73k 가스(~468 B)로 ML-DSA-65(~5.25M 가스)보다 약 72배 저렴합니다. 단, 아직 외부 감사를 받지 않았습니다.'
+      ? 'PostShorAccount.sol은 150줄의 Solidity 0.8.24 독립형 계정(소유자 없음, 프록시 없음)입니다. 해시 기반 Merkle-WOTS+C 서명은 아벨 군 주기가 없어 쇼어 QFT에 내성을 가지며, 온체인 검증 비용은 약 73k 가스(~468 B)로 ML-DSA-65(~5.25M 가스)보다 약 72배 저렴합니다. 단, 아직 외부 감사를 받지 않았습니다.'
       : isJa
-        ? 'PostShorAccount.solは151行のSolidity 0.8.24独立型アカウント（管理者不在・プロキシなし）です。ハッシュ基盤Merkle-WOTS+Cはアーベル群の周期を持たず、検証コストは約73k gas（~468 B）でML-DSA-65（~5.25M gas）の約1/72です。なお外部監査はまだ未完了です。'
+        ? 'PostShorAccount.solは150行のSolidity 0.8.24独立型アカウント（管理者不在・プロキシなし）です。ハッシュ基盤Merkle-WOTS+Cはアーベル群の周期を持たず、検証コストは約73k gas（~468 B）でML-DSA-65（~5.25M gas）の約1/72です。なお外部監査はまだ未完了です。'
         : isHk
-          ? 'PostShorAccount.sol 係 151 行 Solidity 0.8.24 獨立帳戶（零管理員、零代理）。雜湊簽名 Merkle-WOTS+C 冇隱藏週期，鏈上驗證只需約 73k gas（約 468 B），比 ML-DSA-65（約 5.25M gas）低約 72 倍。注意合約暫未經過外部審計。'
-          : 'PostShorAccount.sol is 151 lines of Solidity 0.8.24 with zero owner, zero admin withdraw, and zero proxy. Hash-based Merkle-WOTS+C has no abelian group period for Shor\'s QFT, verifying on-chain in ~73k gas (~468 B) compared to ~5.25M gas for ML-DSA-65. Disclosure: it has not yet undergone an independent third-party audit.';
+          ? 'PostShorAccount.sol 係 150 行 Solidity 0.8.24 獨立帳戶（零管理員、零代理）。雜湊簽名 Merkle-WOTS+C 冇隱藏週期，鏈上驗證只需約 73k gas（約 468 B），比 ML-DSA-65（約 5.25M gas）低約 72 倍。注意合約暫未經過外部審計。'
+          : 'PostShorAccount.sol is 150 lines of Solidity 0.8.24 with zero owner, zero admin withdraw, and zero proxy. Hash-based Merkle-WOTS+C has no abelian group period for Shor\'s QFT, verifying on-chain in ~73k gas (~468 B) compared to ~5.25M gas for ML-DSA-65. Disclosure: it has not yet undergone an independent third-party audit.';
   } else if (/canary|nums|bounty|카나리아|カナリア|金絲雀/.test(q)) {
     ans = isKo
       ? '자오선 카나리아(0x9bd1aba9f1c719739da6a73e707d128ecb66510a)는 "POSTSHOR-CANARY-V1-ROBINHOOD-4663:0"의 SHA-256을 x좌표로 써서 secp256k1 위에 결정적으로 생성한 NUMS 점입니다. 개인키는 단 한 번도 생성되지 않았으므로 오직 ECDLP를 푸는 것만으로 자금을 이동할 수 있습니다.'
@@ -208,7 +214,7 @@ async function handleAiAsk(body, cfg, ip) {
     : [];
 
   const messages = [
-    { role: 'system', content: DEFAULT_AI_SYSTEM + `\nRespond in language code: ${lang}.` },
+    { role: 'system', content: buildAiSystemPrompt(cfg) + `\nRespond in language code: ${lang}.` },
     ...history.map((m) => ({ role: m.role, content: m.content.slice(0, 800) })),
     { role: 'user', content: prompt },
   ];
@@ -377,6 +383,7 @@ async function scanAddressOnChain(addr, cfg) {
     }
     const blockNumber = parseInt(res[1]?.result || '0x0', 16);
     const txCount = parseInt(res[2]?.result || '0x0', 16);
+    const ethBalanceWei = BigInt(res[3]?.result || '0x0').toString();
     const ethBalance = fmtUnits(res[3]?.result, 18);
     const code = res[4]?.result || '0x';
     const isContract = code.length > 2;
@@ -386,9 +393,17 @@ async function scanAddressOnChain(addr, cfg) {
     const approvals = [];
     for (const tk of tokens) {
       const balHex = res[idx++]?.result || '0x0';
+      const balRaw = BigInt(balHex || '0x0');
       const balStr = fmtUnits(balHex, tk.decimals);
-      if (BigInt(balHex || '0x0') > 0n) {
-        holdings.push({ symbol: tk.symbol, name: tk.name, address: tk.address, balance: balStr });
+      if (balRaw > 0n) {
+        holdings.push({
+          symbol: tk.symbol,
+          name: tk.name,
+          address: tk.address,
+          decimals: tk.decimals,
+          balanceRaw: balRaw.toString(),
+          balance: balStr,
+        });
       }
       for (const sp of spenders) {
         const allowHex = res[idx++]?.result || '0x0';
@@ -427,6 +442,7 @@ async function scanAddressOnChain(addr, cfg) {
       txCount,
       pubkeyExposed,
       ethBalance,
+      ethBalanceWei,
       holdings,
       approvals,
       status,
@@ -563,7 +579,7 @@ async function buildProofPayload(cfg) {
   const certs = loadCerts();
   const solSource = fs.readFileSync(path.join(__dirname, 'contracts', 'PostShorAccount.sol'), 'utf8');
   const solSha256 = crypto.createHash('sha256').update(solSource).digest('hex');
-  const solLines = solSource.split(/\r?\n/).length;
+  const solLines = solSource.replace(/\r?\n$/, '').split(/\r?\n/).length;
 
   const claims = [
     {
@@ -588,30 +604,32 @@ async function buildProofPayload(cfg) {
       id: 'wots-contract-source',
       status: cfg.contracts.accountFactory ? 'LIVE' : 'PLANNED',
       title: 'Ownerless Standalone Merkle-WOTS Smart Account (PostShorAccount.sol)',
-      detail: `${solLines} lines of Solidity 0.8.24 (sha256:${solSha256.slice(0, 16)}...). Zero owner role, zero admin withdraw, zero upgradeable proxy, on-chain nextLeafIndex anti-reuse guard. ${cfg.contracts.accountFactory ? 'Deployed at ' + cfg.contracts.accountFactory : 'Source published; mainnet deployment pending final review.'}`,
+      detail: `${solLines} lines of Solidity 0.8.24 (sha256:${solSha256.slice(0, 16)}...). Zero owner role, zero admin withdraw, zero upgradeable proxy, on-chain nextLeafIndex anti-reuse guard. ${cfg.contracts.accountFactory ? 'Factory deployed at ' + cfg.contracts.accountFactory : 'Source published; PostShorAccountFactory mainnet deployment pending.'}${cfg.contracts.referenceAccount ? ' Reference account: ' + cfg.contracts.referenceAccount + '.' : ''}`,
       endpoint: '/contracts/PostShorAccount.sol',
       limit: 'Has NOT yet undergone an independent third-party security audit.',
     },
     {
       id: 'browser-wots-derivation',
       status: 'LIVE',
-      title: 'Browser-local 24-word Merkle-WOTS key derivation & canonical certificate verifier',
-      detail: 'WebCrypto SHA-256 derives keys strictly in browser memory with zero seed transmission; tamper-test flips verdict on any 1-byte mutation.',
+      title: 'Browser-local Keccak-256 WOTS+C (67 chains, height 10) & CREATE2 predictor',
+      detail: 'Keccak-256 derives 1,024 one-time 67-chain WOTS+C leaves strictly in browser memory with CREATE2 prediction matching PostShorAccountFactory.predictAccount and leaf-0 tamper testing.',
       endpoint: '/js/wots-browser.js',
-      limit: 'Dry-run lab does not broadcast transactions unless explicitly signed by the user wallet.',
+      limit: 'Key derivation runs locally; on-chain account deployment requires PostShorAccountFactory address in config and explicit wallet confirmation.',
     },
     {
       id: 'live-certificates',
-      status: 'LIVE',
-      title: 'Live-checked Migration Certificates (/cert/<address>)',
-      detail: `Re-queries Robinhood Chain on every load: EXPOSURE RETIRED only when balance = 0 and tracked approvals = 0; flips to RE-EXPOSED if reused. Recorded certificates on this node: ${certs.length}.`,
+      status: cfg.contracts.accountFactory ? 'LIVE' : 'PLANNED',
+      title: 'Live-checked Address Exposure & Migration Certificates (/cert/<address>)',
+      detail: cfg.contracts.accountFactory
+        ? `Re-queries Robinhood Chain on every load and verifies submitted migration txHashes on-chain before Ed25519 signing. Recorded verified migration certificates on this node: ${certs.length}.`
+        : `Read-only live exposure card at /cert/<address> is active today. Verified migration certificate issuance via POST /api/certificates verifies on-chain txHashes and activates once PostShorAccountFactory is deployed. Recorded certs: ${certs.length}.`,
       endpoint: '/api/certificates',
       limit: 'Tracks native ETH + configured Robinhood Chain stock tokens & known spenders; unlisted exotic tokens require manual check.',
     },
     {
       id: 'token-registry',
       status: cfg.ca ? 'LIVE' : 'PLANNED',
-      title: `$${cfg.ticker} token contract status (single-source admin config)`,
+      title: cfg.tickerVisible ? `$${cfg.ticker} token contract status (single-source admin config)` : 'Token contract status (single-source admin config)',
       detail: cfg.ca
         ? `Published CA ${cfg.ca} on Robinhood Chain (4663).`
         : 'PRE-LAUNCH · CA empty in config; publishes across every page with zero rebuild once entered in Admin.',
@@ -641,6 +659,7 @@ async function buildProofPayload(cfg) {
     contracts: {
       tokenCa: cfg.ca || null,
       accountFactory: cfg.contracts.accountFactory || null,
+      referenceAccount: cfg.contracts.referenceAccount || null,
       canaryNums: CANARY.address,
       usdg: cfg.contracts.usdg,
       swapRouter: cfg.contracts.swapRouter,
@@ -784,6 +803,11 @@ const server = http.createServer(async (req, res) => {
       if (af && !/^0x[0-9a-fA-F]{40}$/.test(af)) return sendJson(res, 400, { error: 'Invalid factory address.' });
       next.contracts = { ...next.contracts, accountFactory: af };
     }
+    if (body.referenceAccount !== undefined) {
+      const ra = String(body.referenceAccount).trim();
+      if (ra && !/^0x[0-9a-fA-F]{40}$/.test(ra)) return sendJson(res, 400, { error: 'Invalid referenceAccount address.' });
+      next.contracts = { ...next.contracts, referenceAccount: ra };
+    }
     saveConfig(next);
     return sendJson(res, 200, { ok: true, message: 'Saved. The public site shows it now.', config: publicConfig(next) });
   }
@@ -802,6 +826,7 @@ const server = http.createServer(async (req, res) => {
   if (p.startsWith('/js/')) {
     const fp = path.normalize(path.join(__dirname, 'public', 'js', p.slice('/js/'.length)));
     if (!fp.startsWith(path.join(__dirname, 'public', 'js'))) { res.writeHead(403); return res.end(); }
+    if (path.basename(fp) === 'package.json') { res.writeHead(404); return res.end('Not found'); }
     return serveFile(fp, res, { 'cache-control': 'no-cache' });
   }
   if (p === '/vendor/three.module.js' || p === '/vendor/three.core.js') {
@@ -818,6 +843,9 @@ const server = http.createServer(async (req, res) => {
   }
   if (p === '/contracts/PostShorAccount.sol') {
     return serveFile(path.join(__dirname, 'contracts', 'PostShorAccount.sol'), res);
+  }
+  if (p === '/contracts/PostShorAccountFactory.sol') {
+    return serveFile(path.join(__dirname, 'contracts', 'PostShorAccountFactory.sol'), res);
   }
 
   // Maintenance gate for public routes
@@ -868,22 +896,102 @@ const server = http.createServer(async (req, res) => {
   }
 
   if (p === '/api/certificates' && req.method === 'GET') {
-    return sendJson(res, 200, { certificates: loadCerts() });
+    return sendJson(res, 200, {
+      certificates: loadCerts(),
+      receiptSigner: { id: RECEIPT_KEY.id, pub: RECEIPT_KEY.pub },
+    });
   }
 
   if (p === '/api/certificates' && req.method === 'POST') {
     const raw = await readBody(req);
     let body = {};
     try { body = JSON.parse(raw || '{}'); } catch { return sendJson(res, 400, { error: 'Invalid JSON' }); }
+
     const oldAddress = String(body.oldAddress || '').trim().toLowerCase();
-    if (!/^0x[0-9a-f]{40}$/.test(oldAddress)) return sendJson(res, 400, { error: 'Invalid oldAddress' });
+    const destinationAccount = String(body.destinationAccount || '').trim().toLowerCase();
+    const merkleRoot = String(body.merkleRoot || '').trim().toLowerCase();
+
+    if (!/^0x[0-9a-f]{40}$/.test(oldAddress)) {
+      return sendJson(res, 400, { error: 'Invalid oldAddress (expected 0x + 40 hex chars).' });
+    }
+    if (!/^0x[0-9a-f]{40}$/.test(destinationAccount)) {
+      return sendJson(res, 400, { error: 'Invalid destinationAccount (expected 0x + 40 hex chars).' });
+    }
+    if (!/^0x[0-9a-f]{64}$/.test(merkleRoot)) {
+      return sendJson(res, 400, { error: 'Invalid merkleRoot (expected bytes32 0x + 64 hex chars).' });
+    }
+    if (!Array.isArray(body.txHashes) || body.txHashes.length === 0) {
+      return sendJson(res, 400, { error: 'At least one confirmed transaction hash in txHashes is required.' });
+    }
+    if (body.txHashes.length > 20) {
+      return sendJson(res, 400, { error: 'Too many txHashes (maximum 20 per certificate).' });
+    }
+
+    const txHashes = [];
+    const seenHashes = new Set();
+    for (const rawHash of body.txHashes) {
+      const h = String(rawHash || '').trim().toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(h)) {
+        return sendJson(res, 400, { error: `Invalid txHash format: ${String(rawHash).slice(0, 24)}` });
+      }
+      if (!seenHashes.has(h)) {
+        seenHashes.add(h);
+        txHashes.push(h);
+      }
+    }
+
+    // Verify every submitted txHash on-chain before signing or storing
+    const calls = [['eth_chainId', []]];
+    for (const h of txHashes) {
+      calls.push(['eth_getTransactionReceipt', [h]]);
+      calls.push(['eth_getTransactionByHash', [h]]);
+    }
+
+    let rpcRes;
+    try {
+      rpcRes = await rpcBatch(cfg.network.rpc, calls);
+    } catch (err) {
+      return sendJson(res, 503, {
+        error: `Unable to verify transactions on-chain (Robinhood Chain RPC unreachable: ${err.cause?.code || err.message}).`,
+      });
+    }
+
+    const chainId = parseInt(rpcRes[0]?.result || '0x0', 16);
+    if (chainId !== cfg.network.chainId) {
+      return sendJson(res, 502, {
+        error: `RPC chainId mismatch during verification: expected ${cfg.network.chainId}, got ${chainId}.`,
+      });
+    }
+
+    const verifiedBlocks = [];
+    for (let i = 0; i < txHashes.length; i++) {
+      const h = txHashes[i];
+      const receipt = rpcRes[1 + i * 2]?.result;
+      const tx = rpcRes[2 + i * 2]?.result;
+      if (!receipt || !receipt.blockNumber) {
+        return sendJson(res, 422, { error: `Transaction not found or unconfirmed on Robinhood Chain: ${h}` });
+      }
+      if (receipt.status !== '0x1') {
+        return sendJson(res, 422, { error: `Transaction reverted on-chain (status=${receipt.status}): ${h}` });
+      }
+      const sender = String(receipt.from || tx?.from || '').trim().toLowerCase();
+      if (!sender || sender !== oldAddress) {
+        return sendJson(res, 422, {
+          error: `Transaction sender (${sender || 'unknown'}) does not match oldAddress (${oldAddress}): ${h}`,
+        });
+      }
+      verifiedBlocks.push(parseInt(receipt.blockNumber, 16));
+    }
+
     const rec = {
       id: 'cert_' + crypto.randomBytes(8).toString('hex'),
       oldAddress,
-      destinationAccount: String(body.destinationAccount || '').toLowerCase(),
-      merkleRoot: String(body.merkleRoot || ''),
-      mode: body.mode === 'LIVE' ? 'LIVE' : 'SIMULATION',
-      txHashes: Array.isArray(body.txHashes) ? body.txHashes.slice(0, 12) : [],
+      destinationAccount,
+      merkleRoot,
+      mode: 'LIVE',
+      verifiedOnChain: true,
+      txHashes,
+      verifiedBlocks,
       issuedAt: new Date().toISOString(),
       signerId: RECEIPT_KEY.id,
     };

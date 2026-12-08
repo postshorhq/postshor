@@ -26,7 +26,7 @@
         <a href="/" data-i18n="nav_abstract">Abstract</a>
         <a href="/#oracle" data-i18n="nav_oracle">AI Oracle</a>
         <a href="/#paper" data-i18n="nav_paper">1994 Paper</a>
-        <a href="/#reductions" data-i18n="nav_reductions">Reductions</a>
+        <a href="/#reductions" data-i18n="nav_reductions">Migrate</a>
         <a href="/docs" aria-current="page" data-i18n="nav_docs">Docs</a>
         <a href="/proof" data-i18n="nav_proof">Proof</a>
         <a href="/contracts" data-i18n="nav_contracts">Contracts</a>
@@ -53,7 +53,7 @@
       <div class="wrap">
         <p class="eyebrow">TECHNICAL SPECIFICATION · ROBINHOOD CHAIN (CHAINID 4663)</p>
         <h1>POSTSHOR Documentation</h1>
-        <p>Complete reference for Peter Shor's 1994 reductions, the 151-line Standalone Merkle-WOTS+C account, ERC-20 approval revocation calldata, Meridian Canary NUMS verification, and public HTTP endpoints.</p>
+        <p>Complete reference for Peter Shor's 1994 reductions, the 150-line Standalone Merkle-WOTS+C Solidity account, ERC-20 approval revocation calldata, Meridian Canary NUMS verification, and public HTTP endpoints.</p>
       </div>
     </section>
 
@@ -66,6 +66,8 @@
           <a href="#meridian-canary">4. Meridian Canary NUMS</a>
           <a href="#public-api">5. HTTP API &amp; Proofs</a>
           <a href="#security-limits">6. Security &amp; Honest Limits</a>
+          <a href="#faq">7. Plain-English FAQ</a>
+          <a href="#build-status" data-i18n="docs_toc_status">8. Build Status</a>
         </nav>
 
         <div class="doc-body">
@@ -90,7 +92,7 @@
 
           <section class="doc-sec" id="wots-account">
             <p class="eyebrow">SECTION 02 · SMART CONTRACT</p>
-            <h2>Standalone Merkle-WOTS+C Account (151 Lines)</h2>
+            <h2>Standalone Merkle-WOTS+C Account (150 Lines)</h2>
             <p>PostShorAccount.sol is an ownerless Solidity 0.8.24 smart account with zero admin withdraw path, zero upgradeable proxy, and zero ERC-4337 bundler lock-in. Spending authority derives strictly from a 1,024-leaf Merkle tree (height h = 10) of Winternitz One-Time Signatures (w = 16, 67 Keccak-256 chains).</p>
             <ul>
               <li>On-chain sequential guard: storage slot <code>uint32 public nextLeafIndex</code> increments atomically on every valid execution, preventing accidental key reuse across browsers.</li>
@@ -122,7 +124,7 @@ arg0:     32-byte left-padded spender address
 arg1:     0000000000000000000000000000000000000000000000000000000000000000</pre>
               <button class="btn sm doc-copy-btn" type="button" data-copy-prev>Copy</button>
             </div>
-            <p>After balances reach zero and tracked allowances are revoked, <code>/cert/&lt;old-address&gt;</code> re-queries Robinhood Chain on every load. The address stays <code>EXPOSURE RETIRED</code> while empty and immediately flips to <code>RE-EXPOSED</code> if funds or approvals return.</p>
+            <p>After balances reach zero and tracked allowances are revoked, <code>/cert/&lt;old-address&gt;</code> re-queries Robinhood Chain on every load. The address stays <code>EXPOSURE RETIRED</code> while empty; if a verified migration certificate exists and funds or approvals return, it shows <code>RE-EXPOSED</code> (otherwise <code>ECDSA Exposure Active</code>).</p>
           </section>
 
           <section class="doc-sec" id="meridian-canary">
@@ -141,16 +143,16 @@ arg1:     0000000000000000000000000000000000000000000000000000000000000000</pre>
             <p>All chain reads run through a single server-side read proxy with chainId 4663 assertion and honest degraded reporting whenever upstream RPC is unreachable.</p>
             <div class="doc-code-wrap">
               <pre class="code-pane"># Read live server configuration (public fields only)
-curl -s http://127.0.0.1:3444/api/config
+curl -s https://postshor.xyz/api/config
 
 # Dry-run exposure and approval census on any 0x address
-curl -s http://127.0.0.1:3444/api/scan/0x9bd1aba9f1c719739da6a73e707d128ecb66510a
+curl -s https://postshor.xyz/api/scan/0x9bd1aba9f1c719739da6a73e707d128ecb66510a
 
 # Read machine-readable verification ledger
-curl -s http://127.0.0.1:3444/proof.json
+curl -s https://postshor.xyz/proof.json
 
 # Query Shor Oracle (grounded on site facts; refuses secret keys)
-curl -s -X POST http://127.0.0.1:3444/api/ai/ask \
+curl -s -X POST https://postshor.xyz/api/ai/ask \
   -H "content-type: application/json" \
   -d '{"prompt":"Compare WOTS+C vs ML-DSA-65 gas","lang":"en"}'</pre>
               <button class="btn sm doc-copy-btn" type="button" data-copy-prev>Copy</button>
@@ -166,6 +168,53 @@ curl -s -X POST http://127.0.0.1:3444/api/ai/ask \
               <li><strong>Permanent public key history:</strong> Migrating does not erase historical secp256k1 signatures from past blocks; it retires risk by emptying assets and revoking every ERC-20 allowance on the old address.</li>
               <li><strong>Zero secret material:</strong> Never paste a seed phrase or private key into any web form or Shor Oracle. All WOTS seed derivation in the lab executes strictly inside browser memory.</li>
             </ul>
+          </section>
+
+          <section class="doc-sec" id="faq">
+            <p class="eyebrow" data-i18n="docs_faq_kicker">SECTION 07 · PLAIN-ENGLISH FAQ</p>
+            <h2 data-i18n="docs_faq_title">Frequently Asked Questions</h2>
+            <div class="faq-list">
+              <details open>
+                <summary data-i18n="dfaq1_q">Is my wallet in danger right now?</summary>
+                <p data-i18n="dfaq1_a">No. Today's quantum computers cannot break Ethereum or Robinhood Chain wallets. Most cryptography and quantum hardware researchers estimate that a fault-tolerant quantum computer large enough to break 256-bit wallet keys is still a long-term threat (projected for the late 2030s or 2040s). POSTSHOR is a calm preparation and wallet-hygiene tool, not an emergency panic button.</p>
+              </details>
+              <details>
+                <summary data-i18n="dfaq2_q">Why does sending one transaction "expose" my wallet?</summary>
+                <p data-i18n="dfaq2_a">When you create a new wallet, your 0x address is only a one-way hash of your public key, so the public key itself is not on-chain yet. As soon as you sign and send your first outgoing transaction, Ethereum's signature verification reveals your full secp256k1 public key permanently in blockchain history. Receiving tokens does not expose it; sending a transaction does.</p>
+              </details>
+              <details>
+                <summary data-i18n="dfaq3_q">What can I actually do on POSTSHOR right now, and what is still being built?</summary>
+                <p data-i18n="dfaq3_a">Live today: read-only address scanning on Robinhood Chain (nonce exposure check, tracked stock token balances, and active DEX approvals), approve(spender, 0) revoke data preview, full browser-local Keccak-256 WOTS+C key derivation (67 chains, height 10) matching PostShorAccount.sol, the Shor Oracle Q&amp;A, the Meridian Canary monitor, /proof, and /contracts. Still pending on-chain activation: deploying PostShorAccountFactory on Robinhood Chain (4663) to enable live Step IV migration transactions and verified /api/certificates issuance.</p>
+              </details>
+              <details>
+                <summary data-i18n="dfaq4_q">What is a "Merkle-WOTS" account in plain English?</summary>
+                <p data-i18n="dfaq4_a">Current wallets verify signatures using elliptic curve math, which Shor's 1994 quantum algorithm can solve. PostShorAccount.sol replaces that with 1,024 single-use keys built purely from Keccak-256 hashes (Winternitz One-Time Signatures bundled in a Merkle tree). Hash functions have no repeating mathematical pattern for Shor's algorithm to exploit, and an on-chain counter (nextLeafIndex) ensures each one-time key can never be reused. It verifies on-chain in ~73k gas compared to ~5.25M gas for lattice-based ML-DSA-65.</p>
+              </details>
+              <details>
+                <summary data-i18n="dfaq5_q">What is the Meridian Canary, and what is the project token?</summary>
+                <p data-i18n="dfaq5_a">The Meridian Canary (0x9bd1aba9f1c719739da6a73e707d128ecb66510a) is a public "quantum alarm" address generated from a public text string so no private key was ever created for it; only breaking wallet cryptography could ever move funds from it. It is the project's pre-launch utility token on Robinhood Chain (not launched yet, no contract address live). Always verify official addresses on /contracts: one site, one CA, we never DM first.</p>
+              </details>
+            </div>
+          </section>
+
+          <section class="doc-sec" id="build-status">
+            <p class="eyebrow" data-i18n="bs_kicker">SECTION 08 · SINGLE-SOURCE BUILD STATUS</p>
+            <h2 data-i18n="bs_title">Feature Build Status (Live, In Development, or Planned)</h2>
+            <p data-i18n="bs_sub">Every feature carries one honest label backed directly by live server config (/api/config). When contracts.accountFactory or ca is configured, the matching status flips automatically. Weakest points are listed first.</p>
+            <div class="table-wrap" style="margin-top:16px">
+              <table>
+                <thead>
+                  <tr>
+                    <th data-i18n="bs_col_feat">Feature</th>
+                    <th data-i18n="bs_col_status">Status</th>
+                    <th data-i18n="bs_col_desc">Current State &amp; What Exists / What Is Missing</th>
+                  </tr>
+                </thead>
+                <tbody id="buildStatusRows">
+                  <tr><td colspan="3" class="mono-dim">Loading /api/config...</td></tr>
+                </tbody>
+              </table>
+            </div>
           </section>
         </div>
       </div>
@@ -187,8 +236,69 @@ curl -s -X POST http://127.0.0.1:3444/api/ai/ask \
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script type="module">
-    import { mountLangSwitcher } from '/js/i18n.js';
+    import { mountLangSwitcher, t } from '/js/i18n.js';
     mountLangSwitcher('#langSwitcher');
+
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    let lastCfg = null;
+
+    function renderBuildStatus() {
+      const tbody = document.getElementById('buildStatusRows');
+      if (!tbody) return;
+      const factoryAddr = String(lastCfg?.contracts?.accountFactory || '').trim();
+      const caAddr = String(lastCfg?.ca || '').trim();
+      const aiLive = Boolean(lastCfg?.ai?.connected);
+
+      const chipFor = (state) => {
+        if (state === 'LIVE') return `<span class="chip ok">${esc(t('bs_st_live'))}</span>`;
+        if (state === 'IN DEVELOPMENT') return `<span class="chip warn">${esc(t('bs_st_dev'))}</span>`;
+        return `<span class="chip">${esc(t('bs_st_planned'))}</span>`;
+      };
+
+      const rows = [
+        { name: t('bs_recovery_t'), state: 'PLANNED', desc: t('bs_recovery_d') },
+        { name: t('bs_audit_t'), state: 'PLANNED', desc: t('bs_audit_d') },
+        { name: t('bs_scanner_t'), state: 'LIVE', desc: t('bs_scanner_d') },
+        { name: t('bs_proof_t'), state: 'LIVE', desc: t('bs_proof_d') },
+        { name: t('bs_lab_t'), state: 'LIVE', desc: t('bs_lab_d') },
+        { name: t('bs_canary_t'), state: 'LIVE', desc: t('bs_canary_d') },
+        { name: t('bs_oracle_t'), state: 'LIVE', desc: aiLive ? t('bs_oracle_d_live') : t('bs_oracle_d_fb') },
+        {
+          name: t('bs_migration_t'),
+          state: factoryAddr ? 'LIVE' : 'IN DEVELOPMENT',
+          desc: factoryAddr ? t('bs_migration_d_live').replace('{addr}', factoryAddr) : t('bs_migration_d_dev'),
+        },
+        {
+          name: t('bs_cert_t'),
+          state: factoryAddr ? 'LIVE' : 'IN DEVELOPMENT',
+          desc: factoryAddr ? t('bs_cert_d_live') : t('bs_cert_d_dev'),
+        },
+        {
+          name: t('bs_token_t'),
+          state: caAddr ? 'LIVE' : 'PLANNED',
+          desc: caAddr ? t('bs_token_d_live').replace('{ca}', caAddr) : t('bs_token_d_plan'),
+        },
+        { name: t('bs_agents_t'), state: 'PLANNED', desc: t('bs_agents_d') },
+      ];
+
+      tbody.innerHTML = rows.map((r) => `
+        <tr>
+          <td><strong>${esc(r.name)}</strong></td>
+          <td>${chipFor(r.state)}</td>
+          <td>${esc(r.desc)}</td>
+        </tr>
+      `).join('');
+    }
+
+    async function loadDocsConfig() {
+      try {
+        const res = await fetch('/api/config');
+        if (res.ok) lastCfg = await res.json();
+      } catch {}
+      renderBuildStatus();
+    }
+    window.addEventListener('postshor:lang', renderBuildStatus);
+    loadDocsConfig();
 
     const toastEl = document.getElementById('toast');
     let tt;

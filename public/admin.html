@@ -45,7 +45,9 @@
         <label for="fCa">Token CA (0x40 hex, or empty for pre-launch)</label>
         <input class="input" id="fCa" type="text" placeholder="0x..." style="width:100%;margin-bottom:12px">
         <label for="fFactory">PostShorAccount Factory (optional)</label>
-        <input class="input" id="fFactory" type="text" placeholder="0x..." style="width:100%;margin-bottom:22px">
+        <input class="input" id="fFactory" type="text" placeholder="0x..." style="width:100%;margin-bottom:12px">
+        <label for="fRefAccount">Reference PostShorAccount (Demo Only, optional)</label>
+        <input class="input" id="fRefAccount" type="text" placeholder="0x..." style="width:100%;margin-bottom:22px">
 
         <h2 style="font-family:var(--disp);font-size:28px;margin:0 0 14px">2. Socials</h2>
         <label for="fX">X URL / Handle</label>
@@ -83,6 +85,7 @@
       document.querySelector('#fTickerVisible').checked = Boolean(c.tickerVisible);
       $('#fCa').value = c.ca || '';
       $('#fFactory').value = c.contracts?.accountFactory || '';
+      $('#fRefAccount').value = c.contracts?.referenceAccount || '';
       $('#fX').value = c.socials?.x || '';
       $('#fTg').value = c.socials?.telegram || '';
       $('#fGh').value = c.socials?.github || '';
@@ -140,6 +143,7 @@
           tickerVisible: $('#fTickerVisible').checked,
           ca: $('#fCa').value,
           accountFactory: $('#fFactory').value,
+          referenceAccount: $('#fRefAccount').value,
           socials: { x: $('#fX').value, telegram: $('#fTg').value, github: $('#fGh').value },
           siteMode: $('#fMode').value,
           modeMessage: $('#fMsg').value,
