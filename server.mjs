@@ -889,7 +889,7 @@ const server = http.createServer(async (req, res) => {
   if (p.startsWith('/css/')) {
     const fp = path.normalize(path.join(__dirname, 'public', 'css', p.slice('/css/'.length)));
     if (!fp.startsWith(path.join(__dirname, 'public', 'css'))) { res.writeHead(403); return res.end(); }
-    return serveFile(fp, res);
+    return serveFile(fp, res, { 'cache-control': 'no-cache' });
   }
   if (p.startsWith('/js/')) {
     const fp = path.normalize(path.join(__dirname, 'public', 'js', p.slice('/js/'.length)));
