@@ -1189,15 +1189,20 @@ export function initScrollAndTilt() {
   document.querySelectorAll('.head-row, .sec-head').forEach((el) => {
     if (!el.classList.contains('in-view')) revealIo.observe(el);
   });
-  const footWrap = document.querySelector('.footer-monument-wrap');
+  const footWrap = document.getElementById('footerMonumentWrap') || document.querySelector('.footer-monument-wrap');
+  let resetWordmarkSheen = () => {};
   if (footWrap) {
+    const fr = footWrap.getBoundingClientRect();
+    if (fr.top < window.innerHeight + 80 && fr.bottom > -80) {
+      footWrap.classList.add('in-view', 'monument-visible');
+    }
     const footIo = new IntersectionObserver((entries) => {
       entries.forEach((e) => {
-        if (!e.isIntersecting) return;
-        footWrap.classList.add('in-view');
-        footIo.disconnect();
+        if (e.isIntersecting) footWrap.classList.add('in-view');
+        footWrap.classList.toggle('monument-visible', e.isIntersecting);
+        if (!e.isIntersecting) resetWordmarkSheen();
       });
-    }, { threshold: 0.02 });
+    }, { rootMargin: '80px 0px 80px 0px', threshold: 0.02 });
     footIo.observe(footWrap);
   }
 
@@ -1569,12 +1574,202 @@ export function initScrollAndTilt() {
     }
   }
 
+  // 6. Living footer wordmark: pointer-reactive brass specular sheen + subtle optical-plate tilt
+  {
+    const monument = footWrap ? (document.getElementById('footerMonument') || footWrap.querySelector('.footer-monument')) : null;
+    const glint = footWrap ? (document.getElementById('footerMonumentGlint') || footWrap.querySelector('.footer-monument-glint')) : null;
+    if (footWrap && monument) {
+      const mqRedWm = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const mqFineWm = window.matchMedia('(any-pointer: fine)');
+      const mqCoarseWm = window.matchMedia('(hover: none) and (pointer: coarse)');
+      const canSheen = () => (
+        !mqRedWm.matches &&
+        !globalPaused &&
+        !document.body.classList.contains('motion-paused') &&
+        window.innerWidth > 900 &&
+        mqFineWm.matches &&
+        !mqCoarseWm.matches &&
+        footWrap.classList.contains('monument-visible')
+      );
+
+      let targetX = 0;
+      let targetY = 0;
+      let curX = 0;
+      let curY = 0;
+      let targetOp = 0;
+      let curOp = 0;
+      let targetRx = 0;
+      let curRx = 0;
+      let targetRy = 0;
+      let curRy = 0;
+      let targetTx = 0;
+      let curTx = 0;
+      let targetTy = 0;
+      let curTy = 0;
+      let glintTargetX = 0;
+      let glintCurX = 0;
+      let inZone = false;
+      let sheenRaf = 0;
+      let lastMs = 0;
+
+      const clearSheenStyles = () => {
+        footWrap.classList.remove('sheen-active');
+        monument.style.setProperty('--wm-op', '0');
+        monument.style.transform = '';
+        if (glint) glint.style.opacity = '0';
+      };
+
+      resetWordmarkSheen = () => {
+        if (sheenRaf) {
+          cancelAnimationFrame(sheenRaf);
+          sheenRaf = 0;
+        }
+        inZone = false;
+        targetOp = 0; curOp = 0;
+        targetRx = 0; curRx = 0;
+        targetRy = 0; curRy = 0;
+        targetTx = 0; curTx = 0;
+        targetTy = 0; curTy = 0;
+        lastMs = 0;
+        clearSheenStyles();
+      };
+
+      const tickSheen = (now = performance.now()) => {
+        sheenRaf = 0;
+        if (!canSheen() && inZone) {
+          resetWordmarkSheen();
+          return;
+        }
+        const dt = lastMs ? Math.min(0.1, Math.max(0.008, (now - lastMs) / 1000)) : 0.016;
+        lastMs = now;
+        const alpha = 1 - Math.exp(-11 * dt);
+
+        curX += (targetX - curX) * alpha;
+        curY += (targetY - curY) * alpha;
+        curOp += (targetOp - curOp) * alpha;
+        curRx += (targetRx - curRx) * alpha;
+        curRy += (targetRy - curRy) * alpha;
+        curTx += (targetTx - curTx) * alpha;
+        curTy += (targetTy - curTy) * alpha;
+        glintCurX += (glintTargetX - glintCurX) * alpha;
+
+        monument.style.setProperty('--wm-px', `${(curX - 220).toFixed(1)}px`);
+        monument.style.setProperty('--wm-py', `${(curY - 130).toFixed(1)}px`);
+        monument.style.setProperty('--wm-op', curOp.toFixed(3));
+        monument.style.transform = `perspective(1200px) translate3d(${curTx.toFixed(2)}px, ${curTy.toFixed(2)}px, 0) rotateX(${curRx.toFixed(2)}deg) rotateY(${curRy.toFixed(2)}deg)`;
+        if (glint) {
+          glint.style.transform = `translate3d(${glintCurX.toFixed(1)}px, 0, 0)`;
+          glint.style.opacity = (curOp * 0.85).toFixed(3);
+        }
+
+        const settled = !inZone &&
+          curOp < 0.005 &&
+          Math.abs(curTx) < 0.05 &&
+          Math.abs(curTy) < 0.05 &&
+          Math.abs(curRx) < 0.02 &&
+          Math.abs(curRy) < 0.02;
+        if (settled) {
+          lastMs = 0;
+          clearSheenStyles();
+          return;
+        }
+        sheenRaf = requestAnimationFrame(tickSheen);
+      };
+
+      const startSheenRaf = () => {
+        if (!sheenRaf) {
+          lastMs = performance.now();
+          sheenRaf = requestAnimationFrame(tickSheen);
+        }
+      };
+
+      window.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch') {
+          resetWordmarkSheen();
+          return;
+        }
+        if (!canSheen()) {
+          if (inZone || sheenRaf) resetWordmarkSheen();
+          return;
+        }
+        const r = monument.getBoundingClientRect();
+        const pad = 140;
+        const near = (
+          e.clientX >= r.left - pad &&
+          e.clientX <= r.right + pad &&
+          e.clientY >= r.top - pad &&
+          e.clientY <= r.bottom + pad
+        );
+        if (near) {
+          const lx = clamp(e.clientX - r.left, 0, r.width);
+          const ly = clamp(e.clientY - r.top, 0, r.height);
+          const dxOut = e.clientX < r.left ? r.left - e.clientX : (e.clientX > r.right ? e.clientX - r.right : 0);
+          const dyOut = e.clientY < r.top ? r.top - e.clientY : (e.clientY > r.bottom ? e.clientY - r.bottom : 0);
+          const distOut = Math.hypot(dxOut, dyOut);
+          const prox = clamp(1 - distOut / pad, 0, 1);
+
+          targetX = lx;
+          targetY = ly;
+          targetOp = 0.25 + 0.75 * prox;
+
+          const nx = (lx / Math.max(1, r.width)) - 0.5;
+          const ny = (ly / Math.max(1, r.height)) - 0.5;
+          targetTx = nx * 7.5 * prox;
+          targetTy = ny * 4.5 * prox;
+          targetRy = nx * 4.2 * prox;
+          targetRx = -ny * 3.0 * prox;
+          glintTargetX = clamp(lx - 110, 0, Math.max(0, r.width - 220));
+
+          if (!inZone) {
+            curX = targetX;
+            curY = targetY;
+            glintCurX = glintTargetX;
+          }
+          inZone = true;
+          footWrap.classList.add('sheen-active');
+          startSheenRaf();
+        } else if (inZone) {
+          inZone = false;
+          targetOp = 0;
+          targetRx = 0;
+          targetRy = 0;
+          targetTx = 0;
+          targetTy = 0;
+          startSheenRaf();
+        }
+      }, { passive: true });
+
+      const easeOutZone = () => {
+        if (!inZone) return;
+        inZone = false;
+        targetOp = 0;
+        targetRx = 0;
+        targetRy = 0;
+        targetTx = 0;
+        targetTy = 0;
+        startSheenRaf();
+      };
+
+      document.addEventListener('pointerleave', easeOutZone);
+      window.addEventListener('blur', resetWordmarkSheen);
+      window.addEventListener('resize', () => {
+        if (!canSheen()) resetWordmarkSheen();
+      }, { passive: true });
+      if (mqRedWm.addEventListener) {
+        mqRedWm.addEventListener('change', () => {
+          if (mqRedWm.matches) resetWordmarkSheen();
+        });
+      }
+    }
+  }
+
   return {
     setPaused(p) {
       globalPaused = !!p;
       cursorCtrl.setPaused(globalPaused);
       if (globalPaused) {
         resetCursorParallax();
+        resetWordmarkSheen();
         if (forceRevealAll) forceRevealAll(true);
       }
     },
