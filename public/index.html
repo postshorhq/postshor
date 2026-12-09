@@ -38,14 +38,6 @@
     <div class="calib-skip">Click or Esc to enter</div>
   </div>
 
-  <!-- Optical aperture transition veil -->
-  <div class="aperture-wipe" id="apertureWipe" aria-hidden="true">
-    <div class="aperture-inner">
-      <img src="/brand/pshor-logo-20261205.png" alt="" width="42" height="42">
-      <div id="apertureLabel">ABSTRACT</div>
-    </div>
-  </div>
-
   <header class="topbar">
     <div class="topbar-in">
       <a class="brand" href="/" aria-label="POSTSHOR home">
@@ -101,6 +93,20 @@
     <section class="hero" id="abstract">
       <div class="hero-moon" aria-hidden="true"></div>
       <canvas id="motes" aria-hidden="true"></canvas>
+      <div class="hero-cursor-field" id="heroCursorField" aria-hidden="true">
+        <div class="hero-cursor-halo" id="heroCursorHalo"></div>
+        <div class="hero-cursor-reticle" id="heroCursorReticle">
+          <svg viewBox="0 0 68 68" width="68" height="68" aria-hidden="true">
+            <circle cx="34" cy="34" r="28" fill="none" stroke="rgba(212,180,118,0.62)" stroke-width="1"/>
+            <circle cx="34" cy="34" r="19" fill="none" stroke="rgba(242,240,235,0.28)" stroke-width="0.8" stroke-dasharray="3 5"/>
+            <line x1="34" y1="1" x2="34" y2="9" stroke="#d4b476" stroke-width="1.25"/>
+            <line x1="34" y1="59" x2="34" y2="67" stroke="#d4b476" stroke-width="1.25"/>
+            <line x1="1" y1="34" x2="9" y2="34" stroke="#d4b476" stroke-width="1.25"/>
+            <line x1="59" y1="34" x2="67" y2="34" stroke="#d4b476" stroke-width="1.25"/>
+            <circle cx="34" cy="34" r="2.2" fill="#d4b476"/>
+          </svg>
+        </div>
+      </div>
       <div class="hero-spine" aria-hidden="true">FOCS 1994 · BELL LABORATORIES · ROBINHOOD CHAIN 4663</div>
       <div class="wrap hero-grid">
         <div>
@@ -173,11 +179,13 @@
             <div class="margin-slip right">Q = d · G (mod p)</div>
             <svg class="orbit-svg" viewBox="0 0 440 440" aria-hidden="true">
               <defs><path id="orbitTextPath" d="M220,220 m-186,0 a186,186 0 1,1 372,0 a186,186 0 1,1 -372,0"/></defs>
-              <circle cx="220" cy="220" r="196"/>
-              <circle cx="220" cy="220" r="174" stroke-dasharray="3 6"/>
-              <text><textPath href="#orbitTextPath">
-                <tspan class="ot-acc">§94</tspan> FOCS 1994 · <tspan class="ot-acc">QFT</tspan> ORDER FINDING · <tspan class="ot-acc">Q=dG</tspan> DISCRETE LOG · <tspan class="ot-acc">WOTS+C</tspan> HASH TREE · <tspan class="ot-acc">REVOKE(0)</tspan> · ROBINHOOD 4663 ·
-              </textPath></text>
+              <g class="orbit-rotor">
+                <circle cx="220" cy="220" r="196"/>
+                <circle cx="220" cy="220" r="174" stroke-dasharray="3 6"/>
+                <text><textPath href="#orbitTextPath">
+                  <tspan class="ot-acc">§94</tspan> FOCS 1994 · <tspan class="ot-acc">QFT</tspan> ORDER FINDING · <tspan class="ot-acc">Q=dG</tspan> DISCRETE LOG · <tspan class="ot-acc">WOTS+C</tspan> HASH TREE · <tspan class="ot-acc">REVOKE(0)</tspan> · ROBINHOOD 4663 ·
+                </textPath></text>
+              </g>
             </svg>
             <div class="obs-canvas-box">
               <canvas id="qftCanvas" aria-label="Interactive 3D metallic Quantum Astrolabe and QFT harmonic observatory"></canvas>
@@ -233,36 +241,30 @@
           <h2 data-i18n="hiw_title">How POSTSHOR works in three steps.</h2>
           <p data-i18n="hiw_sub">POSTSHOR checks if your Robinhood Chain wallet's public key is exposed to future quantum computers, lists risky token approvals to revoke, and builds a quantum-resistant smart account to migrate into.</p>
         </div>
-        <div class="parts-list">
-          <article class="part-plate" style="--si:0">
-            <span class="part-num">01</span>
-            <div>
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-                <h4 style="margin:0" data-i18n="hiw1_t">Check your wallet</h4>
-                <span class="chip ok">LIVE</span>
-              </div>
-              <p data-i18n="hiw1_d">Before a wallet sends its first transaction, its public key stays hidden behind its address hash. The moment you send one outgoing transaction, that public key is recorded on-chain permanently. Paste any 0x address (no wallet connect needed) to check if your key is exposed and see your tracked stock tokens (NVDA, SPY, TSLA, WETH, USDG) plus active DEX approvals.</p>
+        <div class="hiw-grid">
+          <article class="hiw-step">
+            <div class="hiw-step-head">
+              <span class="part-num">01</span>
+              <span class="chip ok">LIVE</span>
             </div>
+            <h4 data-i18n="hiw1_t">Check your wallet</h4>
+            <p data-i18n="hiw1_d">Before a wallet sends its first transaction, its public key stays hidden behind its address hash. The moment you send one outgoing transaction, that public key is recorded on-chain permanently. Paste any 0x address (no wallet connect needed) to check if your key is exposed and see your tracked stock tokens (NVDA, SPY, TSLA, WETH, USDG) plus active DEX approvals.</p>
           </article>
-          <article class="part-plate" style="--si:1">
-            <span class="part-num">02</span>
-            <div>
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-                <h4 style="margin:0" data-i18n="hiw2_t">Review your cleanup plan</h4>
-                <span class="chip ok">LIVE</span>
-              </div>
-              <p data-i18n="hiw2_d">Even if you move tokens to a new wallet later, old unlimited DEX approvals on SwapRouter02 or Pons Factory stay open on your exposed address. POSTSHOR lists every active allowance, generates exact approve(spender, 0) revoke data, and publishes our 150-line open-source PostShorAccount.sol smart account for inspection.</p>
+          <article class="hiw-step">
+            <div class="hiw-step-head">
+              <span class="part-num">02</span>
+              <span class="chip ok">LIVE</span>
             </div>
+            <h4 data-i18n="hiw2_t">Review your cleanup plan</h4>
+            <p data-i18n="hiw2_d">Even if you move tokens to a new wallet later, old unlimited DEX approvals on SwapRouter02 or Pons Factory stay open on your exposed address. POSTSHOR lists every active allowance, generates exact approve(spender, 0) revoke data, and publishes our 150-line open-source PostShorAccount.sol smart account for inspection.</p>
           </article>
-          <article class="part-plate" style="--si:2">
-            <span class="part-num">03</span>
-            <div>
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
-                <h4 style="margin:0" data-i18n="hiw3_t">Migrate to a quantum-resistant account and verify</h4>
-                <span class="chip" id="hiwStep3Chip">PLANNED</span>
-              </div>
-              <p data-i18n="hiw3_d">Once the account factory is deployed and reviewed, you will be able to deploy your own ownerless, hash-based smart account (with no admin key or upgrade proxy), move your tokens, revoke old approvals, and verify on /cert/&lt;address&gt; that your old address holds zero funds and zero approvals.</p>
+          <article class="hiw-step">
+            <div class="hiw-step-head">
+              <span class="part-num">03</span>
+              <span class="chip" id="hiwStep3Chip">PLANNED</span>
             </div>
+            <h4 data-i18n="hiw3_t">Migrate to a quantum-resistant account and verify</h4>
+            <p data-i18n="hiw3_d">Once the account factory is deployed and reviewed, you will be able to deploy your own ownerless, hash-based smart account (with no admin key or upgrade proxy), move your tokens, revoke old approvals, and verify on /cert/&lt;address&gt; that your old address holds zero funds and zero approvals.</p>
           </article>
         </div>
       </div>
@@ -288,7 +290,7 @@
         <div class="wrap shor-stage-inner">
           <figure class="shor-stage-figure" style="margin:0">
             <img class="shor-ghost" src="/brand/shor-plate.webp" alt="" aria-hidden="true" width="900" height="1200">
-            <img id="shorLivingImg" src="/brand/shor-plate.webp" alt="Copperplate depth-relief portrait of Peter W. Shor" width="900" height="1200" fetchpriority="high">
+            <img id="shorLivingImg" src="/brand/shor-plate.webp" alt="Copperplate depth-relief portrait of Peter W. Shor" width="900" height="1200">
           </figure>
           <div class="shor-stage-copy">
             <p class="eyebrow" data-i18n="shor_kicker">MURRAY HILL · NOVEMBER 20 TO 22, 1994 · BELL LABORATORIES</p>

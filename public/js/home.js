@@ -14,6 +14,7 @@ import {
   initPhotonMotes,
   initScrollAndTilt,
   runCalibrationIntro,
+  refreshScrollReveals,
 } from '/js/fx-engine.js';
 import {
   WOTS_PARAMS,
@@ -527,6 +528,7 @@ window.addEventListener('postshor:lang', (e) => {
   if (SITE_CFG && !SITE_CFG.ca) $('#caStatusText').textContent = t('ca_prelaunch');
   if (lastScanRecord) renderScanPanel(lastScanRecord.data, lastScanRecord.isSim);
   if (lastCanaryData) renderCanaryCounter(lastCanaryData);
+  refreshScrollReveals();
 });
 
 // Single-source server config (dual-state: CA empty vs CA filled)
@@ -576,6 +578,7 @@ async function loadConfig() {
         : '<span class="chip">PLANNED</span> Factory not deployed yet; source &amp; client pipeline ready';
     }
     syncMigrationConnectUI();
+    refreshScrollReveals();
   } catch {
     $('#caStatusText').textContent = '(config unavailable)';
   }
@@ -1318,6 +1321,7 @@ function renderScanPanel(data, isSim = false) {
   $('#heroCertLink').href = '/cert/' + addr;
   $('#labCertLink').href = '/cert/' + addr;
   animateSwap(out);
+  refreshScrollReveals();
 }
 
 async function runLiveScan(rawAddr) {
@@ -1778,6 +1782,8 @@ async function loadCanary() {
     $('#canaryStateChip').className = 'chip warn';
     $('#canaryStateChip').textContent = 'DEGRADED';
     $('#canaryBal').textContent = 'Could not reach /api/canary';
+  } finally {
+    refreshScrollReveals();
   }
 }
 

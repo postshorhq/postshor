@@ -245,13 +245,18 @@ export function initQftLattice(canvas) {
   const pointerTarget = canvas.closest('#abstract') || canvas;
   const finePtr = window.matchMedia('(pointer: fine)').matches;
   if (finePtr) {
-    pointerTarget.addEventListener('pointermove', (e) => {
-      if (reduced || paused) return;
+    window.addEventListener('pointermove', (e) => {
+      if (reduced || paused || !visible) return;
       const r = pointerTarget.getBoundingClientRect();
+      if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) {
+        ptrX = 0;
+        ptrY = 0;
+        return;
+      }
       ptrX = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2;
       ptrY = ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2;
     }, { passive: true });
-    pointerTarget.addEventListener('pointerleave', () => {
+    document.addEventListener('pointerleave', () => {
       ptrX = 0;
       ptrY = 0;
     });
@@ -277,39 +282,47 @@ export function initQftLattice(canvas) {
       shockMat.opacity = 0;
     }
 
-    driftX += (ptrX - driftX) * 0.065;
-    driftY += (ptrY - driftY) * 0.065;
+    driftX += (ptrX - driftX) * 0.095;
+    driftY += (ptrY - driftY) * 0.095;
+
+    // Cursor-coupled studio lighting sweeps specular highlights across brass & platinum bevels
+    brassRim.position.set(-4.5 + driftX * 6.5, 2.2 - driftY * 4.5, 5.2);
+    coolFill.position.set(4.5 - driftX * 5.0, -2.0 + driftY * 3.5, 4.5);
 
     const speed = (1 - blend * 0.65) + shock * 0.9;
     outerRing.rotation.z = timeSec * 0.14 * speed;
-    outerRing.position.x = driftX * 0.16;
-    outerRing.position.y = -driftY * 0.12;
+    outerRing.position.x = driftX * 0.42;
+    outerRing.position.y = -driftY * 0.30;
 
     brassRing.rotation.y = 0.46 + timeSec * 0.2 * speed;
     brassRing.rotation.x = -Math.PI * 0.31 + Math.sin(timeSec * 0.32) * 0.1;
-    brassRing.position.x = driftX * 0.24;
-    brassRing.position.y = -driftY * 0.18;
+    brassRing.position.x = driftX * 0.68;
+    brassRing.position.y = -driftY * 0.46;
 
     innerRing.rotation.z = -timeSec * 0.17 * speed;
-    innerRing.position.x = driftX * 0.30;
-    innerRing.position.y = -driftY * 0.22;
+    innerRing.position.x = driftX * 0.88;
+    innerRing.position.y = -driftY * 0.60;
 
     filamentA.rotation.y = timeSec * 0.28;
     filamentA.rotation.z = Math.sin(timeSec * 0.25) * 0.18;
+    filamentA.position.x = driftX * 0.36;
+    filamentA.position.y = -driftY * 0.20;
     filamentA.material.color.setHex(isRet ? 0x67c99f : 0xd4b476);
     filamentB.rotation.y = -timeSec * 0.19;
     filamentB.rotation.x = Math.cos(timeSec * 0.22) * 0.22;
+    filamentB.position.x = -driftX * 0.28;
+    filamentB.position.y = driftY * 0.16;
     ticks.rotation.y = timeSec * 0.045 * speed;
-    ticks.position.x = driftX * 0.10;
-    ticks.position.z = driftY * 0.08;
+    ticks.position.x = driftX * 0.28;
+    ticks.position.z = driftY * 0.22;
     starField.rotation.y = -timeSec * 0.05;
 
     const coreScale = 0.94 + blend * 0.24 + shock * 0.16;
     coreGroup.scale.setScalar(coreScale);
     coreGroup.rotation.y = timeSec * 0.38 + shock * 1.4;
     coreGroup.rotation.x = Math.sin(timeSec * 0.3) * 0.22;
-    coreGroup.position.x = driftX * 0.14;
-    coreGroup.position.y = 0.48 + Math.sin(timeSec * 1.05) * 0.1 - driftY * 0.10;
+    coreGroup.position.x = driftX * 0.48;
+    coreGroup.position.y = 0.48 + Math.sin(timeSec * 1.05) * 0.1 - driftY * 0.34;
 
     // 36 harmonic needles spike sharply at k * 36 / r in ECDSA mode, flatten to uniform hash floor in WOTS mode
     for (let i = 0; i < BAR_COUNT; i++) {
@@ -324,8 +337,8 @@ export function initQftLattice(canvas) {
       b.mat.color.setHex(isRet ? 0x9acdb8 : (qftSpike > 0.8 || shock > 0.35) ? 0xf6e6c2 : 0xd4d8e0);
     }
 
-    root.rotation.y += (ptrX * 0.28 - root.rotation.y) * 0.055;
-    root.rotation.x += ((ptrY * 0.16 + scrollTilt * 0.32) - root.rotation.x) * 0.055;
+    root.rotation.y += (ptrX * 0.58 - root.rotation.y) * 0.09;
+    root.rotation.x += ((ptrY * 0.34 + scrollTilt * 0.32) - root.rotation.x) * 0.09;
     renderer.render(scene, camera);
   }
 
