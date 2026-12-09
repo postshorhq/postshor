@@ -1174,6 +1174,13 @@ html.lenis, html.lenis body { height: auto; }
 .spec-light:hover::after { opacity: 1; }
 .spec-light > * { position: relative; z-index: 1; }
 
+/* The receipt's §94 seal stamp straddles its top edge by design; the generic
+   .spec-light overflow:hidden clipped the stamp at the card border (the
+   "cropped stamp" bug). The receipt clips its sheen via border-radius on
+   the ::after instead, so the stamp can live outside the border box. */
+.obs-receipt.spec-light { overflow: visible; }
+.obs-receipt.spec-light::after { border-radius: inherit; }
+
 /* Hero Dual-Mode Instrument Console (Scan Proof 0x | Ask Shor Oracle) */
 .hero-console {
   margin-bottom: 0;
@@ -1675,7 +1682,7 @@ html.lenis, html.lenis body { height: auto; }
   z-index: 6;
   width: min(440px, 100%);
   align-self: start;
-  margin-top: 16px;
+  margin-top: 30px;
   margin-left: 0;
   padding: 15px 18px 14px;
   border: 1px solid var(--line-strong);
@@ -1686,11 +1693,12 @@ html.lenis, html.lenis body { height: auto; }
   box-shadow: 0 28px 60px -24px #000;
 }
 .obs-seal {
-  position: static;
-  flex: none;
-  margin-left: auto;
-  width: 34px;
-  height: 34px;
+  position: absolute;
+  right: 14px;
+  top: -14px;
+  z-index: 3;
+  width: 46px;
+  height: 46px;
   display: grid;
   place-items: center;
   border: 1.5px solid var(--accent);
@@ -1698,14 +1706,15 @@ html.lenis, html.lenis body { height: auto; }
   background: var(--bg);
   color: var(--accent);
   font-family: var(--disp);
-  font-size: 14px;
+  font-size: 19px;
   font-weight: 700;
+  transform: rotate(-7deg);
 }
 .obs-seal.stamped { animation: stampDrop 0.48s var(--ease) both; }
 @keyframes stampDrop {
-  0% { opacity: 0; transform: scale(1.35); }
-  65% { opacity: 1; transform: scale(0.97); }
-  100% { opacity: 1; transform: scale(1); }
+  0% { opacity: 0; transform: rotate(-7deg) scale(1.9); }
+  65% { opacity: 1; transform: rotate(-7deg) scale(0.94); }
+  100% { opacity: 1; transform: rotate(-7deg) scale(1); }
 }
 
 .receipt-top {
