@@ -91,21 +91,20 @@
 
     <!-- §1 ABSTRACT: Monumental Editorial Hero + Borderless Sculptural PBR 3D Astrolabe -->
     <section class="hero" id="abstract">
-      <div class="hero-moon" aria-hidden="true"></div>
-      <canvas id="motes" aria-hidden="true"></canvas>
+      <div class="hero-backdrop" aria-hidden="true">
+        <div class="hero-moon"></div>
+        <canvas id="motes"></canvas>
+      </div>
       <div class="hero-cursor-field" id="heroCursorField" aria-hidden="true">
+        <svg class="hero-sight-svg" id="heroSightSvg" aria-hidden="true">
+          <line class="sight-beam" id="heroSightLine" x1="0" y1="0" x2="0" y2="0"/>
+          <line class="sight-sub-beam" id="heroSightSubLine" x1="0" y1="0" x2="0" y2="0"/>
+          <g class="orbit-lock" id="heroOrbitLock">
+            <polygon points="0,-6 6,0 0,6 -6,0" fill="rgba(5,6,8,0.85)" stroke="#d4b476" stroke-width="1.4"/>
+            <circle cx="0" cy="0" r="2" fill="#f2f0eb"/>
+          </g>
+        </svg>
         <div class="hero-cursor-halo" id="heroCursorHalo"></div>
-        <div class="hero-cursor-reticle" id="heroCursorReticle">
-          <svg viewBox="0 0 68 68" width="68" height="68" aria-hidden="true">
-            <circle cx="34" cy="34" r="28" fill="none" stroke="rgba(212,180,118,0.62)" stroke-width="1"/>
-            <circle cx="34" cy="34" r="19" fill="none" stroke="rgba(242,240,235,0.28)" stroke-width="0.8" stroke-dasharray="3 5"/>
-            <line x1="34" y1="1" x2="34" y2="9" stroke="#d4b476" stroke-width="1.25"/>
-            <line x1="34" y1="59" x2="34" y2="67" stroke="#d4b476" stroke-width="1.25"/>
-            <line x1="1" y1="34" x2="9" y2="34" stroke="#d4b476" stroke-width="1.25"/>
-            <line x1="59" y1="34" x2="67" y2="34" stroke="#d4b476" stroke-width="1.25"/>
-            <circle cx="34" cy="34" r="2.2" fill="#d4b476"/>
-          </svg>
-        </div>
       </div>
       <div class="hero-spine" aria-hidden="true">FOCS 1994 · BELL LABORATORIES · ROBINHOOD CHAIN 4663</div>
       <div class="wrap hero-grid">
@@ -114,6 +113,12 @@
           <h1 data-i18n="hero_title">Shor proved in 1994 that quantum computers can break today's wallets. Check if your address is exposed.</h1>
           <p class="hero-subline" data-i18n="hero_sub">Quantum computers strong enough to crack wallets are still years away, but every outgoing transaction leaves your public key on-chain forever. Paste any Robinhood Chain address below (no wallet connect) to check your exposure, list lingering token approvals, and inspect our open quantum-resistant smart account.</p>
           <div class="hero-console">
+            <ol class="hero-flow-rail" id="heroFlowRail" aria-label="POSTSHOR four-step flow">
+              <li class="active" data-flow-step="1"><span>01</span> Check address</li>
+              <li data-flow-step="2"><span>02</span> Verdict</li>
+              <li data-flow-step="3"><span>03</span> Proof</li>
+              <li data-flow-step="4"><span>04</span> Migration</li>
+            </ol>
             <div class="console-tabs" role="tablist" aria-label="Hero instrument mode">
               <button class="console-tab active" role="tab" aria-selected="true" id="tabScanMode" type="button" data-i18n="tab_scan_mode">Scan Proof (0x)</button>
               <button class="console-tab" role="tab" aria-selected="false" id="tabAiMode" type="button" data-i18n="tab_ai_mode">Ask Shor Oracle (AI)</button>

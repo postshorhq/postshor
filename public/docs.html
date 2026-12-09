@@ -239,7 +239,9 @@ curl -s -X POST https://postshor.xyz/api/ai/ask \
 
   <script type="module">
     import { mountLangSwitcher, t } from '/js/i18n.js';
+    import { initObservatoryCursor } from '/js/fx-engine.js';
     mountLangSwitcher('#langSwitcher');
+    initObservatoryCursor();
 
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     let lastCfg = null;

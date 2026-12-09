@@ -148,7 +148,9 @@
     import { mountLangSwitcher, t } from '/js/i18n.js';
     import { verifyCertificateClientSide, verifyAddressDirectRpc } from '/js/cert-verify.js';
     import { evaluateScanVerdict, buildXIntentUrl } from '/js/verdict.js';
+    import { initObservatoryCursor } from '/js/fx-engine.js';
     mountLangSwitcher('#langSwitcher');
+    initObservatoryCursor();
 
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     const pathAddr = location.pathname.replace(/^\/cert\/?/, '').replace(/\/$/, '');

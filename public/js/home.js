@@ -1292,6 +1292,8 @@ function renderScanPanel(data, isSim = false) {
 
   lastScanRecord = { data, isSim };
   syncMigrationConnectUI();
+  const flowStep2 = $('#heroFlowRail [data-flow-step="2"]');
+  if (flowStep2) flowStep2.classList.add('active');
 
   const copyBtn = $('#copyScanLinkBtn');
   if (copyBtn) copyBtn.onclick = () => copyText(canonicalLocalUrl);

@@ -128,7 +128,9 @@ curl -s https://postshor.xyz/contracts/PostShorAccount.sol | sha256sum</pre>
   <script type="module">
     import { mountLangSwitcher } from '/js/i18n.js';
     import { mountAnatomyExhibit } from '/js/anatomy.js';
+    import { initObservatoryCursor } from '/js/fx-engine.js';
     mountLangSwitcher('#langSwitcher');
+    initObservatoryCursor();
     mountAnatomyExhibit(document.getElementById('anatomy-exhibit'));
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 

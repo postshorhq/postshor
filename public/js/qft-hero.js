@@ -51,15 +51,15 @@ export function initQftLattice(canvas) {
   camera.lookAt(0, 0.05, 0);
 
   // Studio 3-point lighting for deep platinum and brass specular modeling
-  const keyLight = new THREE.DirectionalLight(0xfcfaf4, 2.8);
+  const keyLight = new THREE.DirectionalLight(0xfcfaf4, 3.4);
   keyLight.position.set(5, 8, 7);
   scene.add(keyLight);
 
-  const brassRim = new THREE.PointLight(0xd8b97c, 4.2, 24);
+  const brassRim = new THREE.PointLight(0xd8b97c, 5.6, 28);
   brassRim.position.set(-5.5, 2.2, 4.5);
   scene.add(brassRim);
 
-  const coolFill = new THREE.PointLight(0xbcc9dc, 2.6, 22);
+  const coolFill = new THREE.PointLight(0xbcc9dc, 3.0, 24);
   coolFill.position.set(5.5, -2.0, 4.0);
   scene.add(coolFill);
 
@@ -218,8 +218,11 @@ export function initQftLattice(canvas) {
   let t = 0;
   let ptrX = 0;
   let ptrY = 0;
+  let ptrProx = 0;
+  let ptrAngle = 0;
   let driftX = 0;
   let driftY = 0;
+  let driftProx = 0;
   let shock = 0;
   let scrollTilt = 0;
 
@@ -243,22 +246,39 @@ export function initQftLattice(canvas) {
   new ResizeObserver(resize).observe(canvas);
 
   const pointerTarget = canvas.closest('#abstract') || canvas;
-  const finePtr = window.matchMedia('(pointer: fine)').matches;
+  const finePtr = window.matchMedia('(any-pointer: fine)').matches;
+  const sens = (v) => Math.sign(v) * Math.pow(Math.min(1, Math.abs(v)), 0.80);
   if (finePtr) {
     window.addEventListener('pointermove', (e) => {
-      if (reduced || paused || !visible) return;
+      if (e.pointerType === 'touch' || reduced || paused || !visible || window.innerWidth <= 900) {
+        ptrX = 0;
+        ptrY = 0;
+        ptrProx = 0;
+        return;
+      }
       const r = pointerTarget.getBoundingClientRect();
       if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) {
         ptrX = 0;
         ptrY = 0;
+        ptrProx = 0;
         return;
       }
-      ptrX = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2;
-      ptrY = ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2;
+      const nx = ((e.clientX - r.left) / Math.max(1, r.width) - 0.5) * 2;
+      const ny = ((e.clientY - r.top) / Math.max(1, r.height) - 0.5) * 2;
+      ptrX = sens(nx);
+      ptrY = sens(ny);
+
+      const cr = canvas.getBoundingClientRect();
+      const cx = cr.left + cr.width * 0.5;
+      const cy = cr.top + cr.height * 0.5;
+      const dist = Math.hypot(e.clientX - cx, e.clientY - cy);
+      ptrProx = Math.max(0, 1 - dist / Math.max(1, cr.width * 0.65));
+      ptrAngle = Math.atan2(e.clientY - cy, e.clientX - cx);
     }, { passive: true });
     document.addEventListener('pointerleave', () => {
       ptrX = 0;
       ptrY = 0;
+      ptrProx = 0;
     });
   }
 
@@ -282,26 +302,28 @@ export function initQftLattice(canvas) {
       shockMat.opacity = 0;
     }
 
-    driftX += (ptrX - driftX) * 0.095;
-    driftY += (ptrY - driftY) * 0.095;
+    driftX += (ptrX - driftX) * 0.11;
+    driftY += (ptrY - driftY) * 0.11;
+    driftProx += (ptrProx - driftProx) * 0.10;
 
     // Cursor-coupled studio lighting sweeps specular highlights across brass & platinum bevels
-    brassRim.position.set(-4.5 + driftX * 6.5, 2.2 - driftY * 4.5, 5.2);
-    coolFill.position.set(4.5 - driftX * 5.0, -2.0 + driftY * 3.5, 4.5);
+    keyLight.position.set(5 + driftX * 3.8, 8 - driftY * 2.8, 7.2);
+    brassRim.position.set(-4.5 + driftX * 7.8, 2.2 - driftY * 5.2, 5.4);
+    coolFill.position.set(4.5 - driftX * 5.8, -2.0 + driftY * 4.2, 4.8);
 
     const speed = (1 - blend * 0.65) + shock * 0.9;
-    outerRing.rotation.z = timeSec * 0.14 * speed;
-    outerRing.position.x = driftX * 0.42;
-    outerRing.position.y = -driftY * 0.30;
+    outerRing.rotation.z = timeSec * 0.14 * speed + driftX * 0.18;
+    outerRing.position.x = driftX * 0.48;
+    outerRing.position.y = -driftY * 0.34;
 
-    brassRing.rotation.y = 0.46 + timeSec * 0.2 * speed;
-    brassRing.rotation.x = -Math.PI * 0.31 + Math.sin(timeSec * 0.32) * 0.1;
-    brassRing.position.x = driftX * 0.68;
-    brassRing.position.y = -driftY * 0.46;
+    brassRing.rotation.y = 0.46 + timeSec * 0.2 * speed - driftX * 0.28;
+    brassRing.rotation.x = -Math.PI * 0.31 + Math.sin(timeSec * 0.32) * 0.1 + driftY * 0.18;
+    brassRing.position.x = driftX * 0.74;
+    brassRing.position.y = -driftY * 0.50;
 
-    innerRing.rotation.z = -timeSec * 0.17 * speed;
-    innerRing.position.x = driftX * 0.88;
-    innerRing.position.y = -driftY * 0.60;
+    innerRing.rotation.z = -timeSec * 0.17 * speed - driftX * 0.24;
+    innerRing.position.x = driftX * 0.96;
+    innerRing.position.y = -driftY * 0.66;
 
     filamentA.rotation.y = timeSec * 0.28;
     filamentA.rotation.z = Math.sin(timeSec * 0.25) * 0.18;
@@ -317,28 +339,32 @@ export function initQftLattice(canvas) {
     ticks.position.z = driftY * 0.22;
     starField.rotation.y = -timeSec * 0.05;
 
-    const coreScale = 0.94 + blend * 0.24 + shock * 0.16;
+    const coreScale = 0.94 + blend * 0.24 + shock * 0.16 + driftProx * 0.08;
     coreGroup.scale.setScalar(coreScale);
-    coreGroup.rotation.y = timeSec * 0.38 + shock * 1.4;
-    coreGroup.rotation.x = Math.sin(timeSec * 0.3) * 0.22;
-    coreGroup.position.x = driftX * 0.48;
-    coreGroup.position.y = 0.48 + Math.sin(timeSec * 1.05) * 0.1 - driftY * 0.34;
+    coreGroup.rotation.y = timeSec * 0.38 + shock * 1.4 + driftX * 0.45;
+    coreGroup.rotation.x = Math.sin(timeSec * 0.3) * 0.22 + driftY * 0.25;
+    coreGroup.position.x = driftX * 0.52;
+    coreGroup.position.y = 0.48 + Math.sin(timeSec * 1.05) * 0.1 - driftY * 0.38;
 
     // 36 harmonic needles spike sharply at k * 36 / r in ECDSA mode, flatten to uniform hash floor in WOTS mode
+    // When pointer nears the astrolabe, needles along the pointer azimuth resonate visibly
     for (let i = 0; i < BAR_COUNT; i++) {
       const b = bars[i];
+      const needleAngle = ((i / BAR_COUNT) * Math.PI * 2) - Math.PI / 2;
+      const angleDiff = Math.atan2(Math.sin(needleAngle - ptrAngle), Math.cos(needleAngle - ptrAngle));
+      const ptrResonance = driftProx > 0.15 ? Math.exp(-angleDiff * angleDiff * 4.5) * driftProx * 0.65 : 0;
       const phase = (((i / BAR_COUNT) * periodR) + timeSec * 0.06) % 1;
       const dist = Math.min(phase, 1 - phase);
       const qftSpike = Math.exp(-dist * dist * 58) * (1.85 + 0.16 * Math.sin(timeSec * 2.1 + i));
       const flatHash = 0.24 + 0.08 * Math.abs(Math.sin(i * 17.3 + 0.5));
       const waveBoost = shock * 0.72 * Math.sin((i / BAR_COUNT) * Math.PI * 4 + timeSec * 8);
-      const h = Math.max(0.14, qftSpike * (1 - blend) + flatHash * blend + Math.abs(waveBoost));
+      const h = Math.max(0.14, qftSpike * (1 - blend) + flatHash * blend + Math.abs(waveBoost) + ptrResonance);
       b.mesh.scale.y = h;
-      b.mat.color.setHex(isRet ? 0x9acdb8 : (qftSpike > 0.8 || shock > 0.35) ? 0xf6e6c2 : 0xd4d8e0);
+      b.mat.color.setHex(isRet ? 0x9acdb8 : (qftSpike > 0.8 || shock > 0.35 || ptrResonance > 0.22) ? 0xf6e6c2 : 0xd4d8e0);
     }
 
-    root.rotation.y += (ptrX * 0.58 - root.rotation.y) * 0.09;
-    root.rotation.x += ((ptrY * 0.34 + scrollTilt * 0.32) - root.rotation.x) * 0.09;
+    root.rotation.y += (ptrX * 0.78 - root.rotation.y) * 0.11;
+    root.rotation.x += ((ptrY * 0.46 + scrollTilt * 0.32) - root.rotation.x) * 0.11;
     renderer.render(scene, camera);
   }
 
